@@ -3,15 +3,18 @@
 <img src="docs/images/logo.svg" alt="Lintel logo: a beam over a doorway with a screen beneath it" width="320">
 
 A calm, ad-free home screen for Google TV (and, experimentally, [Amazon Fire TV](#supported-devices)),
-written in Kotlin with Compose for TV.
+with your weather, calendar, cameras, smart home and music on it. Written in Kotlin with Compose for TV.
+
+**[Quick setup](#quick-setup)** · [Features](#features) · [Supported devices](#supported-devices) ·
+[Settings](#settings) · [Smart home](#heating-from-home-assistant) · [Permissions](#permissions) ·
+[Known limits](#known-limits)
 
 ![Home screen with clock, weather, heating, now playing, favourite apps and Continue watching](docs/images/home.jpg)
 
 ## Screenshots
 
-| | |
+| Calendar widget and the now playing row | Cameras and inputs |
 | --- | --- |
-| **Calendar widget and the now playing row** | **Cameras and inputs** |
 | ![Home screen with the calendar widget and now playing as its own row](docs/images/home-calendar.jpg) | ![Camera thumbnails and inputs with icons for a Wii, PlayStation, Blu-ray player and soundbar](docs/images/cameras-inputs.jpg) |
 | **Hourly weather for any day** | **Calendar** |
 | ![Hour by hour forecast for the chosen day with a 10-day list](docs/images/weather.jpg) | ![Calendar with event dots and the chosen day's events](docs/images/calendar.jpg) |
@@ -39,29 +42,34 @@ Giorgio Trovato and Alex Suprun (cameras).*
 
 ## Features
 
-- **Widgets:** clock, weather with a 5-day forecast, heating from [Home Assistant](#heating-from-home-assistant),
-  [tado°](#heating-straight-from-tado) or [Google Nest](#google-nest-thermostat-experimental), and a merged calendar
-  from any number of iCal / webcal links, or a plain month view
-- **Weather and calendar screens:** select either widget for 10 days of weather
-  (move down the days for each one's hours and details), or the next 30 days with event dots and details
-- **Wallpaper:** random photos from Unsplash, or your own picture. With Unsplash, a "New wallpaper" tile (in the
-  Apps row until you move it to your favourites) changes it straight away, using one API request
-- **Apps:** a favourites row, every other app, and physical inputs on TVs that have them, with an icon
-  guessed from each input's name (Wii, PS5, Blu-ray, soundbar and so on). Hold OK on
-  an app to rearrange: tiles wobble, and you can move, remove and add favourites
-- **Home and Back:** both return to the first favourite
-- **Settings from your phone:** scan a code on the TV and edit settings on a web page
-- **Now playing:** artwork with previous, play or pause, and next for whatever is playing on the TV
-- **Music screen (optional):** dim album art, clock, date and weather instead of the screensaver while
-  something plays
-- **Camera pop-ups:** a doorbell or motion sensor shows its camera over whatever you're watching
+**On the home screen**
+
+- **Widgets:** clock (12 or 24-hour), weather with a 5-day forecast, heating, and a calendar from any
+  number of iCal / webcal links, or a plain month view
+- **Weather and calendar screens:** ten days of weather with each day's hours and details, and thirty
+  days of events
+- **Apps:** a favourites row, every other app, and physical inputs with an icon guessed from each name
+  (Wii, PS5, Blu-ray, soundbar and so on). Hold OK to move, remove and add favourites
+- **Continue watching:** what you recently played on this TV, optionally with artwork found online
+- **Now playing:** artwork with previous, play or pause, and next; select the artwork to open the player
+- **Cameras:** stills from UniFi Protect or any RTSP camera, live video full screen
+- **Wallpaper:** photos from Unsplash by category, with a "New wallpaper" tile, or your own picture
 - **Layout:** choose which widgets and rows show, and in what order
-- **Smart home panel:** vacuum, plugs and lights through Home Assistant
-- **Cameras:** UniFi Protect (or any RTSP) stills on the home screen, live video full screen
-- **Continue watching:** what you recently played on this device
-- **Ambient mode:** select the clock to start Google's screensaver
-- **Home button:** opens Lintel instead of the Google TV home screen
-- **Updates:** says when a newer release is out, or installs it for you if you turn that on
+
+**Smart home** (through [Home Assistant](#heating-from-home-assistant))
+
+- Vacuum with map and room-by-room cleaning, lights, plugs and, if you allow it, heating control
+- A doorbell or motion sensor shows its camera [over whatever you're watching](#camera-pop-ups)
+- Heating can also come straight from [tado°](#heating-straight-from-tado) or
+  [Google Nest](#google-nest-thermostat-experimental), view only
+
+**Looking after itself**
+
+- **[Settings from your phone](#settings-from-your-phone):** scan a code on the TV, with an optional PIN
+- **Home button:** opens Lintel instead of Google TV's home screen; Home and Back return to your first favourite
+- **[Music screen](#music-screen) (optional):** a dim clock and album art instead of the screensaver while music plays
+- **Screensaver:** select the clock to start Google's
+- **[Updates](#updates):** from the TV, or by itself during the screensaver if you turn that on
 
 Used on a Google TV Streamer and a TCL Google TV, both Android 14.
 
@@ -90,7 +98,7 @@ it, an issue saying what worked and what didn't would be very welcome.
 
 ## Quick setup
 
-One command. It needs nothing installed first.
+One command, run on a computer on the same network as the TV. Nothing needs installing first.
 
 **macOS or Linux** (Terminal):
 
@@ -100,12 +108,11 @@ One command. It needs nothing installed first.
 
     irm https://github.com/darksn0ww/lintel/releases/latest/download/setup.ps1 | iex
 
-**You need a computer and adb once.** The script asks which device you have, walks you through
-turning debugging on, asks for the TV's IP address (and on Google TV the ports and pairing code),
-backs the TV up, installs the latest release
-and switches it on. For a new install you then set everything up from your phone
-([Settings from phone](#settings-from-your-phone)), or you can answer questions in the script
-instead. If `adb` is missing it offers to download it from Google.
+**You only need the computer once.** The script asks which device you have, walks you through
+turning debugging on, and asks for the TV's IP address (on Google TV, also the ports and pairing
+code). It backs the TV up, installs the latest release and switches it on. For a new install you can
+then set everything up [from your phone](#settings-from-your-phone), or answer questions in the script.
+If `adb` is missing it offers to download it from Google.
 
 Afterwards:
 
@@ -118,6 +125,13 @@ Afterwards:
 Then turn debugging off again. The exceptions that still need adb: the [watchdog](watchdog/) (which
 TCL TVs need to keep the Home button after a restart), a forgotten settings PIN, and Google Nest or
 a picture of your own as wallpaper, which only the script can set up.
+
+To install your own build or reuse settings: `bash setup.sh --apk my.apk --config config.json`,
+or on Windows set `$env:TVD_APK` and `$env:TVD_CONFIG` first. On macOS or Linux, once paired,
+`bash setup.sh --tv <ip:port>` updates without asking anything (it skips the backup).
+
+Running a script straight from the internet means trusting it: you can download and read
+[setup.sh](setup.sh) or [setup.ps1](setup.ps1) first.
 
 ### With or without Home Assistant
 
@@ -139,13 +153,6 @@ With it you need a server the TV can reach and a token. Without it, tado allows 
 day, so readings are less frequent, and Google Nest is experimental and needs your own Google
 developer project.
 
-To install your own build or reuse settings: `bash setup.sh --apk my.apk --config config.json`,
-or on Windows set `$env:TVD_APK` and `$env:TVD_CONFIG` first. On macOS or Linux, once paired,
-`bash setup.sh --tv <ip:port>` updates without asking anything (it skips the backup).
-
-Running a script straight from the internet means trusting it: you can download and read
-[setup.sh](setup.sh) or [setup.ps1](setup.ps1) first.
-
 ## Checking a download
 
 Releases can't be altered once published, and every APK is signed with the same key. Its
@@ -158,6 +165,7 @@ The setup scripts refuse a downloaded APK that isn't signed with it. To check on
     apksigner verify --print-certs lintel.apk
 
 This protects against a swapped APK, not against someone who can change the setup script itself.
+
 ## Back up and restore
 
 The setup scripts back up before changing anything, into `lintel-backup-<date>/` in the
@@ -237,21 +245,26 @@ settings and says so on screen. [config.example.json](config.example.json) shows
 | `place`, `latitude`, `longitude` | Weather location |
 | `location` | `"auto"` finds the location from your internet connection instead (via [geojs.io](https://www.geojs.io), which sees your public IP address) |
 | `unsplashKey` | [Unsplash access key](https://unsplash.com/developers); without it you get a plain background |
-| `unsplashQueries`, `wallpaperMinutes` | Photo themes and how often they change |
+| `unsplashQueries`, `wallpaperMinutes` | Photo categories or search words, and how often the picture changes |
+| `unsplashMix` | `true` to mix up to five categories in each batch of 30 photos (one request each). Otherwise each batch is one category |
 | `wallpaper` | Your own picture instead: a web link, or `"file"` for a `wallpaper.img` next to `config.json` (the setup script handles this) |
 | `calendars` | `webcal://` or `https://` .ics links; without any, the widget shows this month |
 | `cameras` | `name`, `url` (low quality, for tiles), optional `hd` (full screen) and `entity` ([Home Assistant camera](#camera-pictures-from-home-assistant)) |
-| `unsplashMix` | `true` to mix up to five of the `unsplashQueries` in each batch of 30 photos (one request each). Otherwise each batch is one category |
 | `snapshotSeconds` | How often camera stills refresh (default 15) |
-| `webArtwork` | `true` to find pictures for "Continue watching" cards without one (Plex's, for example). Sends the show or film's name to [TVmaze](https://www.tvmaze.com) or Wikipedia, which also see your IP address. Off by default |
-| `nowPlaying` | `"widget"` (default): takes the calendar's place while something plays, and for 5 minutes after a pause. `"row"`: a row of its own |
-| `twelveHourClock` | `true` for a 12-hour clock (default 24-hour); also on the phone settings page |
 | `favourites`, `hidden` | Package names to pin or hide |
-| `updateCheck` | `false` stops the daily check for a newer release (on by default) |
-| `autoUpdate` | `true` installs new releases by itself ([Updates](#updates); off by default) |
+| `layout` | [Which widgets and rows show](#layout), and in what order |
+| `nowPlaying` | `"widget"` (default): takes the calendar's place while something plays, and for 5 minutes after a pause. `"row"`: a row of its own |
+| `musicScreen`, `musicScreenStatus` | The [music screen](#music-screen) and what it shows (off by default) |
+| `twelveHourClock` | `true` for a 12-hour clock (default 24-hour) |
+| `webArtwork` | `true` to find pictures for "Continue watching" cards without one (Plex's, for example). Sends the show or film's name to [TVmaze](https://www.tvmaze.com) or Wikipedia, which also see your IP address. Off by default |
 | `homeAssistant` | Heating and the smart home panel through [Home Assistant](#heating-from-home-assistant) |
+| `alerts` | [Camera pop-ups](#camera-pop-ups) |
 | `tado`, `tadoZone` | Or ask [tado](#heating-straight-from-tado) directly, and which room |
 | `nest` | Or ask [Google Nest](#google-nest-thermostat-experimental) directly; written by the setup script |
+| `updateCheck` | `false` stops the check for a newer release (on by default) |
+| `autoUpdate` | `true` installs new releases by itself ([Updates](#updates); off by default) |
+
+Most of these can also be changed [from your phone](#settings-from-your-phone).
 
 **Cameras:** UniFi Protect links (`rtsps://…:7441/…?enableSrtp`) are converted to Protect's plain
 RTSP port 7447, so that video is unencrypted on your local network. Other links are used exactly
@@ -272,7 +285,7 @@ If you have edited `favourites` in the file since changing them on the TV, the f
 | --- | --- | --- | --- |
 | HomeKit thermostats | `homeAssistant.climate` | Yes, with its **HomeKit Device** integration | With a tado° thermostat only |
 | Hive and other thermostats | `homeAssistant.climate` | Yes | No (covered by tests) |
-| tado° directly | `"tado": true` | No | Earlier versions, not since this was last reworked |
+| tado° directly | `"tado": true` | No | Not since it was last reworked |
 | Google Nest directly | `nest` | No, but needs your own Google Device Access project (one-off US$5) | No |
 
 Lintel doesn't speak HomeKit itself: Home Assistant does, and Lintel reads from
@@ -299,8 +312,8 @@ is on screen. It reads any `climate` entity: HomeKit thermostats, Hive, tado° a
 including ones that cool or hold a temperature range. It has been used with a tado° thermostat,
 both through the cloud and through HomeKit; the other types are covered by tests only.
 
-**Hive:** add Home Assistant's built-in Hive integration and use its `climate` entity. The
-Lintel has no direct Hive sign-in, as Hive offers no official API.
+**Hive:** add Home Assistant's built-in Hive integration and use its `climate` entity. Lintel
+has no direct Hive sign-in, as Hive offers no official API.
 
 **tado limits its cloud API** (100 requests a day without a subscription). For live readings with
 no limit, add the tado bridge with Home Assistant's **HomeKit Device** integration and use that
@@ -360,7 +373,9 @@ directly.
 **Cleaning chosen rooms (Roborock):** expand the panel and choose **Clean rooms…**. It lists the rooms
 of the floor the vacuum has selected, and nothing starts until you press **Clean**. Name your rooms in
 the Roborock app. If Home Assistant still shows them as "Room 16" and so on, so does Lintel.
-It won't offer rooms while the vacuum is docked on one floor with another floor's map selected. The TV only sends commands to the entities listed here, and only
+It won't offer rooms while the vacuum is docked on one floor with another floor's map selected.
+
+**What the TV can command:** only the entities listed in your settings, and for on/off tiles only
 `light`, `switch`, `fan` and `input_boolean` devices. That is a limit of the app, not of the
 token, which can do whatever its Home Assistant user can.
 
@@ -441,7 +456,7 @@ Open **Settings from phone** in the Apps row and scan the code with a phone on t
 
 ## Music screen
 
-`"musicScreen": true` (or tick it on the phone settings page). While something is playing and the
+`"musicScreen": true` (or tick it on the phone settings page). While something is playing and
 Lintel is on screen, Google's screensaver is held off, and after two minutes without the remote a
 dim screen shows the album art, clock, date and weather. Play, pause, skip and volume buttons work
 without waking it; any other button returns to the home screen. It ends about half a minute after the
@@ -464,8 +479,8 @@ top corner for a while. **Back** closes it.
 ```
 
 `camera` is a name from `cameras`. This needs `homeAssistant` with an address and token, the sensor
-(for UniFi Protect, add Home Assistant's UniFi Protect integration) and the Lintel Home button,
-which draws the pop-up. It is checked every couple of seconds while the screen is on. To try one:
+(for UniFi Protect, add Home Assistant's UniFi Protect integration) and Lintel's Home button
+switched on, as that is what draws the pop-up. It is checked every couple of seconds while the screen is on. To try one:
 
 ```bash
 adb shell am broadcast -n io.github.darksn0ww.lintel/.TestAlertReceiver --es camera Front
@@ -484,8 +499,9 @@ Widgets: `clock`, `weather`, `heating`, `calendar`. Rows: `favourites`, `playing
 
 ## Updates
 
-Once a day (every six hours with `autoUpdate`) Lintel asks GitHub which release is latest, and shows a notice above the
-widgets if it's newer than the one installed. GitHub sees your public IP address, as with any
+Once a day (every six hours with `autoUpdate`) Lintel asks GitHub which release is latest. If it is
+newer than the one installed, a notice shows above the widgets and an **Update** tile appears in the
+Apps row. GitHub sees your public IP address, as with any
 visit; set `"updateCheck": false` to turn this off. By default nothing is downloaded or
 installed unless you ask: choose **Update** in the Apps row, and Android may ask you to confirm.
 The first time, it also asks for permission to install apps.
@@ -512,18 +528,21 @@ really allows.
 
 | Permission | Why |
 | --- | --- |
-| Accessibility service | Catches the Home button, presses "Start now" after you select the clock, and draws camera pop-ups. Android sends it all remote key presses; it acts only on Home (except over the screensaver) and on Back while a camera pop-up is showing, and passes every other key through, noting only that the remote was used so it can call off a pending "Start now" or update. |
-| Install apps (only with `autoUpdate`) | Lets Lintel install its own signed updates. |
-| Notification access (optional) | Reads media sessions for "Continue watching" and "Now playing". It opts out of receiving notifications. |
+| Accessibility service (the Home button) | Catches the Home button, presses "Start now" after you select the clock, and draws camera pop-ups. Android sends it all remote key presses; it acts only on Home (except over the screensaver) and on Back while a camera pop-up is showing, and passes every other key through, noting only that the remote was used so it can call off a pending "Start now" or update. |
+| Install apps (optional) | Lets Lintel install its own signed updates, from the **Update** tile or by itself. |
+| Notification access (optional) | Reads what is playing, for "Continue watching", "Now playing" and the music screen. It opts out of receiving notifications. |
+| `AUTO_START` (TCL only, optional) | Lets Lintel come back after its own updates, until the TV next restarts. |
 
 ## Known limits
 
-- Some TVs (TCL, for one) block auto-start, so after a restart Google TV's home returns. Run
-  `bash setup.sh --tv <tv-ip:port> --enable-only`, or use the [watchdog container](watchdog/).
+- Some TVs (TCL, for one) block auto-start, so after a restart Google TV's home returns. Run the
+  [watchdog](watchdog/), or `bash setup.sh --tv <tv-ip:port> --enable-only`.
+- The [phone settings](#settings-from-your-phone) page is not encrypted.
 - "Continue watching" only knows what apps report. Some give no artwork or episode number, and
   selecting a card opens the app, not the episode.
-- On modest TV graphics chips, keep full-screen blending to a minimum: it is why the wallpaper
-  gradient is baked into the photo and camera tiles are stills.
+- Some TVs can't play camera video over another app, so a pop-up there may show only a still picture
+  or its title.
+- Untested: [Fire TV](#supported-devices), Google Nest, tado X, and the Windows setup script on a real PC.
 
 ## Extras
 
@@ -538,7 +557,8 @@ Weather data by [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Photos from
 [Unsplash](https://unsplash.com). Font: [Inter](https://github.com/rsms/inter), under the
 [SIL Open Font License](licenses/Inter-OFL.txt).
 
-Not affiliated with Google, Apple, TCL, Ubiquiti, Plex, tado° or Unsplash.
+Not affiliated with Google, Apple, Amazon, TCL, Ubiquiti, Roborock, Plex, Spotify, Home Assistant,
+tado° or Unsplash.
 
 ## Licence
 
