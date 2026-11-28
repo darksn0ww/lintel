@@ -10,6 +10,7 @@ import java.net.Socket
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 // "Settings from phone": a web page served by the TV, only while its screen is open.
@@ -200,18 +201,32 @@ fun newToken(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joi
 
 private const val MAX_HEAD = 8 * 1024
 private const val MAX_BODY = 64 * 1024
+private const val MAX_AT_ONCE = 8
+private const val TOO_SLOW = 15_000_000_000L // nanoseconds for a whole request
 
 /** One request per connection, small and strict: just enough for the page above. */
 class SetupServer(address: InetAddress, private val app: (String) -> SetupApp) {
     private val socket = ServerSocket(0, 8, address)
     val host = "${address.hostAddress}:${socket.localPort}"
     private val handler = app(host)
+    private val slots = Semaphore(MAX_AT_ONCE)
 
     init {
         thread(name = "phone-setup", isDaemon = true) {
             while (!socket.isClosed) {
                 val client = try { socket.accept() } catch (e: IOException) { break }
-                thread(isDaemon = true) { runCatching { client.use(::serve) } }
+                // A page and two requests at a time is all a phone needs; more are turned away.
+                if (!slots.tryAcquire()) {
+                    runCatching { client.close() }
+                    continue
+                }
+                thread(isDaemon = true) {
+                    try {
+                        runCatching { client.use(::serve) }
+                    } finally {
+                        slots.release()
+                    }
+                }
             }
         }
     }
@@ -224,8 +239,9 @@ class SetupServer(address: InetAddress, private val app: (String) -> SetupApp) {
         val from = client.inetAddress
         if (!from.isSiteLocalAddress && !from.isLoopbackAddress) return // home networks only
         client.soTimeout = 5_000
+        val deadline = System.nanoTime() + TOO_SLOW // trickling bytes can't hold a slot open
         val input = client.getInputStream()
-        val head = readHead(input) ?: return
+        val head = readHead(input, deadline) ?: return
         val lines = head.split("\r\n")
         val first = lines.first().split(' ')
         if (first.size != 3) return
@@ -238,6 +254,7 @@ class SetupServer(address: InetAddress, private val app: (String) -> SetupApp) {
             val body = ByteArray(length)
             var done = 0
             while (done < length) {
+                if (System.nanoTime() > deadline) return
                 val n = input.read(body, done, length - done)
                 if (n < 0) return
                 done += n
@@ -259,9 +276,10 @@ class SetupServer(address: InetAddress, private val app: (String) -> SetupApp) {
         }
     }
 
-    private fun readHead(input: InputStream): String? {
+    private fun readHead(input: InputStream, deadline: Long): String? {
         val head = StringBuilder()
         while (head.length < MAX_HEAD) {
+            if (System.nanoTime() > deadline) return null
             val c = input.read()
             if (c < 0) return null
             head.append(c.toChar())

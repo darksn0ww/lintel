@@ -2,10 +2,6 @@
 
 <img src="docs/images/logo.svg" alt="Lintel logo: a beam over a doorway with a screen beneath it" width="320">
 
-Lintel is the successor to [TV Dashboard](https://github.com/darksn0ww/google-tv-dashboard), which
-was its alpha and beta. It is a separate app: it installs alongside TV Dashboard, and the setup
-script offers to remove the old one once Lintel is working. Settings aren't carried over yet.
-
 A calm, ad-free home screen for Google TV (and, experimentally, [Amazon Fire TV](#supported-devices)),
 written in Kotlin with Compose for TV.
 
@@ -76,9 +72,6 @@ it, an issue saying what worked and what didn't would be very welcome.
 
 ## Quick setup
 
-*Lintel has no release yet: these commands start working with the first one. Until then,
-[build it from source](#build-and-install).*
-
 One command. It needs nothing installed first.
 
 **macOS or Linux** (Terminal):
@@ -147,8 +140,6 @@ The setup scripts refuse a downloaded APK that isn't signed with it. To check on
     apksigner verify --print-certs lintel.apk
 
 This protects against a swapped APK, not against someone who can change the setup script itself.
-Immutability applies to releases from 1.3.2.
-
 ## Back up and restore
 
 The setup scripts back up before changing anything, into `lintel-backup-<date>/` in the
@@ -491,11 +482,15 @@ refuse an update that isn't signed with the same key as the installed app.
 
 A bad release would install itself too, and going back means uninstalling.
 
-**TCL TVs:** an update installs, but TCL doesn't let the app restart its services afterwards, so
-the Home button stops working until something turns it back on. Only use `autoUpdate` there with
-the [watchdog](watchdog/). A Google TV Streamer recovered by itself.
+**TCL TVs** block apps from starting themselves, so after a restart the Home button is off until
+something switches it back on: run the [watchdog](watchdog/). Allowing Lintel's `AUTO_START`
+permission (the setup script and the watchdog both do) lets it come back after its own updates, but
+the TV withdraws it at every restart. A Google TV Streamer needs none of this.
 
 ## Permissions
+
+The setup script asks for each of these, one at a time, and finishes the step by showing what the TV
+really allows.
 
 | Permission | Why |
 | --- | --- |

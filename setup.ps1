@@ -23,7 +23,7 @@
 
     # ---------- Looks (ASCII only: "irm | iex" can garble anything else) ----------
     $script:StepNumber = 0
-    $Steps = 8
+    $Steps = 7
     $Rule = '-' * 48
     function Step($title) {
         $script:StepNumber++
@@ -203,6 +203,7 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
     function Backup-Tv($settingsFile) {
         $dir = Join-Path $here ('lintel-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
         New-Item -ItemType Directory $dir | Out-Null
+        $script:BackupDir = $dir
         $restore = New-Object System.Collections.Generic.List[string]
         $restore.Add("# To put the TV back, connect with: adb connect $script:Serial")
         $restore.Add('# then run the lines below. The first removes Lintel, its settings and sign-ins.')
@@ -568,7 +569,8 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
             $script:Updates = 'manual'
         }
         if (Test-MayInstall) { return }
-        Write-Host "`n  To install its updates, Lintel needs Android's permission to install apps. Android only`n  accepts an update signed with the same key as the installed app."
+        Write-Host "`n  Install its own updates" -ForegroundColor White
+        Write-Host "  Android's permission to install apps. Android only accepts an update signed with the same`n  key as the installed app."
         if ((Tv getprop ro.product.manufacturer).Trim() -eq 'TCL') {
             Warn "TCL TVs don't restart the Home button after an update. Run the watchdog container`n    (see the watchdog folder) if you allow updates."
         }
@@ -584,9 +586,56 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
         if (-not "$(Tv pm path $OldPkg)".Trim()) { return }
         Write-Host "`n  TV Dashboard, which Lintel replaces, is still installed. Lintel has taken over the Home button.`n  Removing it also removes its settings, so check Lintel is set up how you want first."
         if (YesNo 'Remove TV Dashboard now?' 'n') {
+            $path = @((Tv pm path $OldPkg) -split "`n" | Where-Object { $_ -match '^package:' })
+            $copy = Join-Path $script:BackupDir 'tv-dashboard.apk'
+            if ($path.Count) { Adb -s $script:Serial pull ($path[0] -replace '^package:', '').Trim() $copy | Out-Null }
+            if (-not (Test-Path $copy)) { Warn "Couldn't save a copy of it, so it stays."; return }
             Adb -s $script:Serial uninstall $OldPkg | Out-Null
             Ok 'Removed.'
         } else { Write-Host '  Kept. Run this again later to remove it.' }
+    }
+
+    function Test-MayListen { "$(Tv settings get secure enabled_notification_listeners)".Contains($Listener) }
+
+    # Everything Lintel needs permission for, asked one at a time, then checked on the TV itself.
+    function Grant-Access($path) {
+        Step 'Access'
+        Write-Host "  Lintel can ask for three things. Each is optional, and you can run this again to change`n  your mind. Nothing else on the TV is touched."
+        Write-Host "`n  Home button  (an accessibility service)" -ForegroundColor White
+        Write-Host "  Makes Home open Lintel, and lets it show camera pop-ups. Android sends it every remote`n  key press; it acts on Home, and on Back only to close a pop-up."
+        if (YesNo 'Allow it?') {
+            if (Enable-HomeButton) { Ok 'On.' }
+            elseif ($script:Fire) { Warn "It didn't start. This Fire TV may not allow it; restore.txt puts things back." }
+            else { Warn "It didn't start. Turn it on in Settings > System > Accessibility." }
+        }
+
+        Write-Host "`n  Notification access" -ForegroundColor White
+        Write-Host "  For Continue watching, Now playing and the music screen: it shows what's playing.`n  Lintel doesn't read your notifications."
+        if (Test-MayListen) {
+            Tv cmd notification disallow_listener $Listener | Out-Null
+            Start-Sleep 1
+            Tv cmd notification allow_listener $Listener | Out-Null
+            Ok 'Already allowed.'
+        } elseif (YesNo 'Allow it?') {
+            Tv cmd notification allow_listener $Listener | Out-Null
+            if (Test-MayListen) { Ok 'Allowed.' } else { Warn "That didn't work. Run this again, or do without those features." }
+        }
+
+        Set-AutoUpdate $path
+
+        if ((Tv getprop ro.product.manufacturer).Trim() -eq 'TCL') {
+            Write-Host "`n  Auto-start  (TCL only)" -ForegroundColor White
+            Write-Host "  Lets Lintel come back by itself after an update. The TV switches it off again at every`n  restart, which is what the watchdog is for."
+            if (YesNo 'Allow it?') { Tv cmd appops set $Pkg AUTO_START allow | Out-Null }
+        }
+
+        Write-Host "`n  What Lintel is allowed to do on this TV now:"
+        if (Test-Bound) { Ok 'Home button' } else { Write-Host "  - Home button: off, so Home opens the TV's own screen" }
+        if (Test-MayListen) { Ok 'Notification access' } else { Write-Host '  - Notification access: off' }
+        if (Test-MayInstall) { Ok 'Install its own updates' } else { Write-Host '  - Install its own updates: not yet. The TV asks when you first choose Update' }
+        if ((Tv getprop ro.product.manufacturer).Trim() -eq 'TCL') {
+            if ("$(Tv cmd appops get $Pkg AUTO_START)" -match 'AUTO_START: allow') { Ok 'Auto-start, until the TV restarts' } else { Write-Host '  - Auto-start: off' }
+        }
     }
 
     # What happens from now on, so this computer can be put away.
@@ -722,26 +771,7 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
         Start-Sleep 3
         Ok 'Installed.'
         if ($script:Config) { Send-Config $script:Config }
-        Set-AutoUpdate $script:Config
-
-        Step 'Home button'
-        Write-Host "  This switches on an accessibility service so Home opens Lintel. Android sends it`n  every remote key press; it acts on Home, and on Back only to close a camera pop-up."
-        if (YesNo 'Switch it on?') {
-            if (Enable-HomeButton) { Ok 'On.' }
-            elseif ($script:Fire) { Warn "It didn't start. This Fire TV may not allow it; restore.txt puts things back." }
-            else { Warn "It didn't start. Turn it on in Settings > System > Accessibility." }
-        }
-
-        Step 'Continue watching and Now playing'
-        if ((Tv settings get secure enabled_notification_listeners).Contains($Listener)) {
-            Tv cmd notification disallow_listener $Listener | Out-Null
-            Start-Sleep 1
-            Tv cmd notification allow_listener $Listener | Out-Null
-            Ok 'Already allowed.'
-        } elseif (YesNo "Show what you're watching and playing? (needs notification access; notifications aren't read)") {
-            Tv cmd notification allow_listener $Listener | Out-Null
-            Ok 'Allowed.'
-        }
+        Grant-Access $script:Config
 
         Step 'Screensaver'
         if ($script:Fire) { Write-Host '  Left as it is. Change it in Settings > Display & Sounds > Screen Saver.' }

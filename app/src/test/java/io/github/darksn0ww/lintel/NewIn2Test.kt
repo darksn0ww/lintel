@@ -111,6 +111,27 @@ class NewIn2Test {
         assertEquals(listOf("landscape" to 30), photoRequests(emptyList(), mix = true))
     }
 
+    @Test fun wrongPinsAddUpAcrossVisits() {
+        var time = 0L
+        val attempts = PinAttempts { time }
+        repeat(4) { assertFalse(attempts.failed()) }
+        assertFalse(attempts.locked)
+        assertTrue("the fifth, whenever it comes", attempts.failed())
+        assertTrue(attempts.locked)
+        time += 60_001
+        assertFalse(attempts.locked)
+    }
+
+    @Test fun onlyEntityIdsReachHomeAssistant() {
+        val ha = HomeAssistant("http://127.0.0.1:1", "t")
+        for (bad in listOf("a/../b", "sensor.x?y=1", "../config", "Sensor.X", "")) {
+            val e = runCatching { ha.state(bad) }.exceptionOrNull()
+            assertEquals(bad, "entity not found", e?.message)
+        }
+        // A good ID gets as far as the (absent) server.
+        assertEquals("offline", runCatching { ha.state("sensor.x") }.exceptionOrNull()?.message)
+    }
+
     @Test fun halfDegreeSteps() {
         assertEquals(19.5, nextTarget(19.0, up = true, 5.0, 25.0), 0.0)
         assertEquals(18.5, nextTarget(19.0, up = false, 5.0, 25.0), 0.0)

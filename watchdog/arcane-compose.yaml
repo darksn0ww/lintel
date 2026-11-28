@@ -104,6 +104,11 @@ configs:
           *) home= ;;
         esac
 
+        # A TCL forgets at each restart that Lintel may start by itself. Allowing it again lets the
+        # repair take first time, and lets Lintel come back after its own updates. Other TVs have no
+        # such setting and ignore this.
+        sh_tv cmd appops set $$PKG AUTO_START allow >/dev/null
+
         # The app stays in the background when reconnected, so it can be repaired whatever is on screen:
         # wake it (TCL refuses to bind a stopped app), then switch the service back on.
         quietly=

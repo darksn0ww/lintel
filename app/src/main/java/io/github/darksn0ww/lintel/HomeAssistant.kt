@@ -39,7 +39,7 @@ class HomeAssistant(baseUrl: String, private val token: String) {
 
     /** Blocking; call off the main thread. */
     fun state(entityId: String): HaEntity {
-        val body = send("$base/api/states/$entityId", null).decodeToString()
+        val body = send("$base/api/states/${checked(entityId)}", null).decodeToString()
         return runCatching { parseEntity(body) }.getOrElse { throw HaException("bad response") }
     }
 
@@ -102,7 +102,7 @@ class HomeAssistant(baseUrl: String, private val token: String) {
     }
 
     /** The picture behind an `image` entity. */
-    fun image(entityId: String): ByteArray = send("$base/api/image_proxy/$entityId", null)
+    fun image(entityId: String): ByteArray = send("$base/api/image_proxy/${checked(entityId)}", null)
 
     /** Runs a service on one entity, e.g. `switch.turn_on`. Blocking. */
     fun call(domain: String, service: String, entityId: String) {
@@ -120,6 +120,10 @@ class HomeAssistant(baseUrl: String, private val token: String) {
         return runCatching { JSONObject(body.decodeToString()).getJSONObject("service_response") }
             .getOrElse { throw HaException("bad response") }
     }
+
+    /** An ID goes into the address, so anything that isn't one (`a/../b`, say) never leaves the TV. */
+    private fun checked(entityId: String): String =
+        entityId.takeIf { it.matches(Regex("[a-z0-9_]+\\.[a-z0-9_]+")) } ?: throw HaException("entity not found")
 
     private fun send(url: String, json: String?): ByteArray =
         try {

@@ -3,7 +3,10 @@
 Some TVs (TCL, for one) block apps from starting themselves, so after a restart the Google TV
 home screen comes back. This container checks every minute and switches Lintel's Home
 override back on. It does this in the background, whatever app is
-open, without bringing anything to the front. It opens Lintel only while Google TV's home is showing. With older versions it only acts on a home screen. If a repair fails it tries less
+open, without bringing anything to the front.
+
+On a TCL it also sets Lintel's `AUTO_START` permission to allow each time it repairs. The TV puts
+that back at every restart; while it is allowed, Lintel survives its own updates. It opens Lintel only while Google TV's home is showing. With older versions it only acts on a home screen. If a repair fails it tries less
 and less often, down to once every half hour or so.
 
 If you turn the Home override off on purpose, stop this container too, or it will turn it back on.

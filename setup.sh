@@ -36,7 +36,7 @@ case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
   *) TICK="OK" ARROW=">" DOT="-" RULE="------------------------------------------------" ;;
 esac
 STEP=0
-STEPS=8
+STEPS=7
 
 say() { echo "$*" >&2; }
 ok() { say "  $GREEN$TICK$OFF $1"; }
@@ -241,6 +241,7 @@ TV IP address") || exit 1
 backup() { # [settings file in use]
   local dir item ns name value path f
   dir=$PWD/lintel-backup-$(date +%Y%m%d-%H%M%S)
+  BACKUP=$dir
   (umask 077 && mkdir "$dir") || die "Couldn't create $dir; nothing was changed."
   {
     echo "# To put the TV back, connect with: adb connect $SERIAL"
@@ -700,8 +701,9 @@ allow_updates() { # settings file
   fi
   may_install && return 0
   say "
-  To install its updates, Lintel needs Android's permission to install apps. Android only
-  accepts an update signed with the same key as the installed app."
+  ${BOLD}Install its own updates$OFF
+  Android's permission to install apps. Android only accepts an update signed with the same
+  key as the installed app."
   if [ "$(tv getprop ro.product.manufacturer)" = TCL ]; then
     warn "TCL TVs don't restart the Home button after an update. Run the watchdog container
     (see the watchdog folder) if you allow updates."
@@ -721,10 +723,60 @@ offer_to_remove_old() {
   TV Dashboard, which Lintel replaces, is still installed. Lintel has taken over the Home button.
   Removing it also removes its settings, so check Lintel is set up how you want first."
   if yes_no "Remove TV Dashboard now?" n; then
+    local path
+    path=$(tv pm path $OLD_PKG | sed -n 's/^package://p' | head -1)
+    adb_ -s "$SERIAL" pull "$path" "$BACKUP/tv-dashboard.apk" >/dev/null || { warn "Couldn't save a copy of it, so it stays."; return; }
     adb_ -s "$SERIAL" uninstall $OLD_PKG >/dev/null
     ok "Removed."
   else
     say "  Kept. Run this again later to remove it."
+  fi
+}
+
+may_listen() { tv settings get secure enabled_notification_listeners | grep -q "$LISTENER"; }
+
+# Everything Lintel needs permission for, asked one at a time, then checked on the TV itself.
+grant_access() { # settings file
+  step "Access"
+  say "  Lintel can ask for three things. Each is optional, and you can run this again to change
+  your mind. Nothing else on the TV is touched.
+
+  ${BOLD}Home button$OFF  (an accessibility service)
+  Makes Home open Lintel, and lets it show camera pop-ups. Android sends it every remote
+  key press; it acts on Home, and on Back only to close a pop-up."
+  if yes_no "Allow it?"; then
+    if enable_home_button; then ok "On."
+    elif [ -n "$FIRE" ]; then warn "It didn't start. This Fire TV may not allow it; restore.txt puts things back."
+    else warn "It didn't start. Turn it on in Settings > System > Accessibility."; fi
+  fi
+
+  say "
+  ${BOLD}Notification access$OFF
+  For Continue watching, Now playing and the music screen: it shows what's playing.
+  Lintel doesn't read your notifications."
+  if restart_listener; then ok "Already allowed."
+  elif yes_no "Allow it?"; then
+    tv cmd notification allow_listener $LISTENER >/dev/null
+    if may_listen; then ok "Allowed."; else warn "That didn't work. Run this again, or do without those features."; fi
+  fi
+
+  allow_updates "${1:-}"
+
+  if [ "$(tv getprop ro.product.manufacturer)" = TCL ]; then
+    say "
+  ${BOLD}Auto-start$OFF  (TCL only)
+  Lets Lintel come back by itself after an update. The TV switches it off again at every
+  restart, which is what the watchdog is for."
+    if yes_no "Allow it?"; then tv cmd appops set $PKG AUTO_START allow >/dev/null; fi
+  fi
+
+  say "
+  What Lintel is allowed to do on this TV now:"
+  if bound; then ok "Home button"; else say "  $DOT Home button: off, so Home opens the TV's own screen"; fi
+  if may_listen; then ok "Notification access"; else say "  $DOT Notification access: off"; fi
+  if may_install; then ok "Install its own updates"; else say "  $DOT Install its own updates: not yet. The TV asks when you first choose Update"; fi
+  if [ "$(tv getprop ro.product.manufacturer)" = TCL ]; then
+    if tv cmd appops get $PKG AUTO_START | grep -q 'AUTO_START: allow'; then ok "Auto-start, until the TV restarts"; else say "  $DOT Auto-start: off"; fi
   fi
 }
 
@@ -872,10 +924,13 @@ unattended() { # apk config enable-only pull-only
     install_app "$apk"
   fi
   [ -z "$2" ] || push_config "$2"
+  # A TCL won't connect a service of an app that isn't running, so open it first.
+  [ -z "$3" ] || { start_app; sleep 3; }
   enable_home_button || die "home override: NOT bound"
   restart_listener || true
   start_app
   say "home override: bound"
+  may_listen || say "Notification access isn't allowed, so Continue watching and Now playing are off. Run without --tv to allow it."
   if wants_auto_update "$2" && ! may_install; then
     say "autoUpdate is on but installing isn't allowed. Allow it on the TV, or run: adb -s $SERIAL shell $ALLOW_HINT"
   fi
@@ -932,23 +987,7 @@ main() {
   ok "Installed."
   [ -z "$config" ] || push_config "$config"
   [ -z "$SCRATCH" ] || rm -rf "$SCRATCH"
-  allow_updates "$config"
-
-  step "Home button"
-  say "  This switches on an accessibility service so Home opens Lintel. Android sends it
-  every remote key press; it acts on Home, and on Back only to close a camera pop-up."
-  if yes_no "Switch it on?"; then
-    if enable_home_button; then ok "On."
-    elif [ -n "$FIRE" ]; then warn "It didn't start. This Fire TV may not allow it; restore.txt puts things back."
-    else warn "It didn't start. Turn it on in Settings > System > Accessibility."; fi
-  fi
-
-  step "Continue watching and Now playing"
-  if restart_listener; then ok "Already allowed."
-  elif yes_no "Show what you're watching and playing? (needs notification access; notifications aren't read)"; then
-    tv cmd notification allow_listener $LISTENER >/dev/null
-    ok "Allowed."
-  fi
+  grant_access "$config"
 
   step "Screensaver"
   if [ -n "$FIRE" ]; then say "  Left as it is. Change it in Settings > Display & Sounds > Screen Saver."; else screensaver; fi

@@ -89,7 +89,30 @@ class ResetPinReceiver : BroadcastReceiver() {
 private const val DIGITS = 4
 private const val TRIES = 5
 private const val LOCKED_FOR = 60_000L
-private var lockedUntil = 0L // kept while the app runs, so leaving the screen doesn't reset it
+/**
+ * Wrong tries and the lockout. Kept while the app runs, so leaving the screen and coming back
+ * doesn't give a fresh set of guesses.
+ */
+class PinAttempts(private val now: () -> Long) {
+    private var wrong = 0
+    private var lockedUntil = 0L
+
+    val locked get() = now() < lockedUntil
+
+    /** Counts a wrong try; true if that one locks it. */
+    fun failed(): Boolean {
+        if (++wrong < TRIES) return false
+        wrong = 0
+        lockedUntil = now() + LOCKED_FOR
+        return true
+    }
+
+    fun passed() {
+        wrong = 0
+    }
+}
+
+private val attempts = PinAttempts(SystemClock::elapsedRealtime)
 
 /**
  * Stands in front of [content]: lets it through at once if you chose never to ask, asks for the
@@ -108,13 +131,12 @@ fun PinGate(onClose: () -> Unit, content: @Composable () -> Unit) {
     var typed by remember { mutableStateOf("") }
     var first by remember { mutableStateOf("") } // the new PIN, while it is typed a second time
     var stopAsking by remember { mutableStateOf(false) }
-    var wrong by remember { mutableStateOf(0) }
     var note by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     BackHandler(onBack = onClose)
 
     fun enter(digit: Int) {
-        if (SystemClock.elapsedRealtime() < lockedUntil) {
+        if (attempts.locked) {
             note = "Too many wrong tries. Wait a minute."
             return
         }
@@ -124,11 +146,10 @@ fun PinGate(onClose: () -> Unit, content: @Composable () -> Unit) {
         typed = ""
         when {
             !choosing -> if (store.matches(pin)) {
+                attempts.passed()
                 if (stopAsking) store.neverAsk()
                 open = true
-            } else if (++wrong >= TRIES) {
-                lockedUntil = SystemClock.elapsedRealtime() + LOCKED_FOR
-                wrong = 0
+            } else if (attempts.failed()) {
                 note = "Too many wrong tries. Wait a minute."
             } else {
                 note = "That isn't the PIN"
