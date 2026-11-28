@@ -5,19 +5,37 @@
 A calm, ad-free home screen for Google TV (and, experimentally, [Amazon Fire TV](#supported-devices)),
 written in Kotlin with Compose for TV.
 
-![Home screen with clock, weather, heating, calendar, favourite apps and cameras](docs/images/home.png)
+![Home screen with clock, weather, heating, now playing, favourite apps and Continue watching](docs/images/home.jpg)
 
-| Weather | Calendar |
+## Screenshots
+
+| | |
 | --- | --- |
-| ![Hourly and 10-day weather screen](docs/images/weather.png) | ![30-day calendar with event dots and details](docs/images/calendar.png) |
-| **Smart home panel** | **Expanded to full screen** |
-| ![Side panel with heating, vacuum controls, map and lights](docs/images/panel.png) | ![Full-screen home view with climate dial, vacuum map and lights](docs/images/panel-full.png) |
-| **Rearranging favourites** | |
-| ![Wobbling app tiles with one picked up](docs/images/edit.png) | |
+| **Calendar widget and the now playing row** | **Cameras and inputs** |
+| ![Home screen with the calendar widget and now playing as its own row](docs/images/home-calendar.jpg) | ![Camera thumbnails and inputs with icons for a Wii, PlayStation, Blu-ray player and soundbar](docs/images/cameras-inputs.jpg) |
+| **Hourly weather for any day** | **Calendar** |
+| ![Hour by hour forecast for the chosen day with a 10-day list](docs/images/weather.jpg) | ![Calendar with event dots and the chosen day's events](docs/images/calendar.jpg) |
+| **Smart home panel** | **Full screen** |
+| ![Side panel with heating buttons, vacuum map and lights](docs/images/panel.jpg) | ![Full-screen home view with climate dial, vacuum map and lights](docs/images/panel-full.jpg) |
+| **Clean chosen rooms** | **Doorbell pop-up** |
+| ![List of rooms with two ticked](docs/images/rooms.jpg) | ![Front door camera in the corner of the screen](docs/images/popup.jpg) |
+| **Music screen** | **Rearranging favourites** |
+| ![Dim album art, clock, weather and home status](docs/images/music.jpg) | ![Wobbling app tiles with one picked up](docs/images/edit.jpg) |
+| **Settings PIN** | **Settings from your phone** |
+| ![Number pad to choose a PIN](docs/images/pin.jpg) | ![A code to scan with a phone](docs/images/phone-code.jpg) |
 
-*Demo data throughout: the calendar entries, readings, floor plan and devices are made up, and the
-camera pictures are stock photos. Photos from [Unsplash](https://unsplash.com) by Luca Bravo
-(wallpaper), and Marius Christensen, Pix Tresa, Giorgio Trovato and Alex Suprun (cameras).*
+**On your phone**
+
+<p>
+<img src="docs/images/phone-menu.jpg" width="250" alt="Phone settings page with a list of sections">
+<img src="docs/images/phone-lights.jpg" width="250" alt="Lights and plugs ticked from a list">
+<img src="docs/images/phone-wallpaper.jpg" width="250" alt="Wallpaper categories as tick boxes">
+</p>
+
+*Demo data throughout: the calendar entries, readings, floor plan, devices, music, viewing history,
+inputs and network address are made up, and the camera pictures are stock photos. Photos from
+[Unsplash](https://unsplash.com) by Luca Bravo (wallpaper), and Marius Christensen, Pix Tresa,
+Giorgio Trovato and Alex Suprun (cameras).*
 
 ## Features
 
