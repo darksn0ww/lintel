@@ -6,7 +6,7 @@ A calm, ad-free home screen for Google TV (and, experimentally, [Amazon Fire TV]
 with your weather, calendar, cameras, smart home and music on it. Written in Kotlin with Compose for TV.
 
 **[Quick setup](#quick-setup)** · [Features](#features) · [Supported devices](#supported-devices) ·
-[Settings](#settings) · [Smart home](#heating-from-home-assistant) · [Permissions](#permissions) ·
+[Settings](#settings) · [Smart home](#what-works-with-your-smart-home) · [Permissions](#permissions) ·
 [Security](#security) · [Known limits](#known-limits)
 
 ![Home screen with clock, weather, heating, now playing, favourite apps and Continue watching](docs/images/home.jpg)
@@ -52,15 +52,17 @@ Giorgio Trovato and Alex Suprun (cameras).*
   (Wii, PS5, Blu-ray, soundbar and so on). Hold OK to move, remove and add favourites
 - **Continue watching:** what you recently played on this TV, optionally with artwork found online
 - **Now playing:** artwork with previous, play or pause, and next; select the artwork to open the player
-- **Cameras:** stills from UniFi Protect or any RTSP camera, live video full screen
+- **Cameras:** stills and full-screen live video from cameras that give an RTSP link
 - **Wallpaper:** photos from Unsplash by category, with a "New wallpaper" tile, or your own picture
 - **Layout:** choose which widgets and rows show, and in what order
 
-**Smart home** (through [Home Assistant](#heating-from-home-assistant))
+**Smart home** (through [Home Assistant](#heating-from-home-assistant); see
+[what works](#what-works-with-your-smart-home))
 
-- Vacuum with map and room-by-room cleaning, lights, plugs and, if you allow it, heating control
-- A doorbell or motion sensor shows its camera [over whatever you're watching](#camera-pop-ups)
-- Heating can also come straight from [tado°](#heating-straight-from-tado) or
+- Thermostats, with temperature changes if you allow them
+- Robot vacuums, and on/off control of lights, plugs, switches and fans
+- A doorbell, motion sensor or other trigger shows its camera [over whatever you're watching](#camera-pop-ups)
+- Without Home Assistant, heating can come straight from [tado°](#heating-straight-from-tado) or
   [Google Nest](#google-nest-thermostat-experimental), view only
 
 **Looking after itself**
@@ -95,6 +97,29 @@ What to expect even if it does:
 The [setup script](#quick-setup) asks which device you have and gives Fire TV's own steps (ADB
 debugging, no pairing code). To undo, follow `restore.txt` in the backup folder it makes. If you try
 it, an issue saying what worked and what didn't would be very welcome.
+
+## What works with your smart home
+
+Lintel talks to [Home Assistant](https://www.home-assistant.io), so the make of a device mostly
+doesn't matter: what counts is the kind of entity Home Assistant gives it. Not every kind is
+supported.
+
+| You have | Home Assistant type | On the TV | Worth knowing |
+| --- | --- | --- | --- |
+| Thermostat | `climate` | Temperature and target; warmer and cooler if you allow it | No changes while it is off or set to a heat and cool range |
+| Temperature or humidity sensor | `sensor` | Shown with the heating | Optional; replaces the thermostat's own reading |
+| Robot vacuum | `vacuum` | State, battery, start, pause and dock | A map needs an `image` entity for it. Choosing rooms is Roborock only |
+| Lights, plugs, switches, fans, toggles | `light`, `switch`, `fan`, `input_boolean` | On and off | No brightness, colour or speed |
+| Doorbell, motion sensor or other trigger | `binary_sensor`, `event`, or anything that turns on | A camera pops up over what you're watching | The camera needs to be added to Lintel |
+| Camera | An RTSP link, plus an optional `camera` entity | Pictures and live video | A camera with no RTSP link can't be added, even if Home Assistant shows it |
+| Maintenance readings (filter, brushes and so on) | `sensor` | Listed on the full screen when there are no lights or plugs | |
+
+Locks, blinds, garage doors and alarms are left out on purpose. Media players, scenes and
+automations aren't supported either.
+
+It has been used with a tado° thermostat, a Roborock vacuum and UniFi Protect cameras. Other makes
+use the same entity types, but haven't been tried: an issue saying what worked, or didn't, is
+welcome.
 
 ## Quick setup
 
@@ -145,7 +170,7 @@ server; Lintel works either way.
 | Heating on the home screen | Yes | [tado](#heating-straight-from-tado) or [Nest](#google-nest-thermostat-experimental) only |
 | Changing the temperature | Yes | No |
 | Next scheduled temperature (tado) | Yes | No |
-| Vacuum, lights and plugs | Yes | No |
+| Vacuum, lights, plugs, switches and fans | Yes | No |
 | Doorbell and motion pop-ups | Yes | No |
 | Quicker, lighter camera thumbnails | Yes | No |
 
@@ -348,9 +373,9 @@ into the APK. Anyone who has it can control your Home Assistant as that user, an
 
 ### Smart home panel
 
-Add any of these to `homeAssistant` and select the heating card to open a panel with your
-vacuum (map, start, pause, dock) and on/off tiles for plugs and lights. The button at its top
-makes it full screen; Back shrinks it again:
+Add any of these to `homeAssistant` and select the heating card (or, with no thermostat, the Smart
+home card) to open a panel with your vacuum and on/off tiles for lights, plugs, switches and fans.
+The button at its top makes it full screen; Back shrinks it again:
 
     "vacuum": "vacuum.robot",
     "battery": "sensor.robot_battery",
@@ -479,7 +504,7 @@ top corner for a while. **Back** closes it.
 ```
 
 `camera` is a name from `cameras`. This needs `homeAssistant` with an address and token, the sensor
-(for UniFi Protect, add Home Assistant's UniFi Protect integration) and Lintel's Home button
+(from whichever Home Assistant integration your doorbell or camera uses) and Lintel's Home button
 switched on, as that is what draws the pop-up. It is checked every couple of seconds while the screen is on. To try one:
 
 ```bash
