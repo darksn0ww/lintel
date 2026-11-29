@@ -7,7 +7,7 @@ with your weather, calendar, cameras, smart home and music on it. Written in Kot
 
 **[Quick setup](#quick-setup)** · [Features](#features) · [Supported devices](#supported-devices) ·
 [Settings](#settings) · [Smart home](#heating-from-home-assistant) · [Permissions](#permissions) ·
-[Known limits](#known-limits)
+[Security](#security) · [Known limits](#known-limits)
 
 ![Home screen with clock, weather, heating, now playing, favourite apps and Continue watching](docs/images/home.jpg)
 
@@ -532,6 +532,90 @@ really allows.
 | Install apps (optional) | Lets Lintel install its own signed updates, from the **Update** tile or by itself. |
 | Notification access (optional) | Reads what is playing, for "Continue watching", "Now playing" and the music screen. It opts out of receiving notifications. |
 | `AUTO_START` (TCL only, optional) | Lets Lintel come back after its own updates, until the TV next restarts. |
+
+## Security
+
+Lintel is written with AI (Claude). It has had AI code reviews and has automated tests, but **no
+independent human security audit**. The code is all here, so you don't have to take this list on
+trust.
+
+### What leaves your TV
+
+There is no Lintel server, and no analytics, advertising or crash-reporting code. The app connects to:
+
+| Where | When | What it is told |
+| --- | --- | --- |
+| GitHub | Update checks (on unless you turn them off) and updates | Nothing beyond an ordinary request |
+| Open-Meteo | Weather | Your latitude and longitude |
+| geojs.io | Only with automatic location | Your IP address, to estimate where you are |
+| Unsplash | Only with your own key | Your key and photo search words |
+| TVmaze and Wikipedia | Only with web artwork turned on | The title of a show missing a picture |
+| tado, Google Nest | Only if you sign in to them | Your sign-in token and heating requests |
+| Links you or your apps provide | Home Assistant, cameras, calendars, your own wallpaper, album art | What that link and sign-in need |
+
+The setup scripts also use Open-Meteo to look up a town you type, and Google's download site if
+`adb` is missing.
+
+### The app and its updates
+
+- Releases can't be altered once published, and the main branch can't be rewritten or deleted.
+- Every APK is signed with one key. The setup scripts check the [signature](#checking-a-download) and
+  checksum before installing.
+- The app only installs an update from this repository's releases that has the same app ID, the
+  expected version and the same signing key. Android checks the signature again.
+- No web view, no downloaded code and no shell commands. HTTPS certificate checks are Android's own,
+  unchanged.
+
+### Your tokens and links
+
+- Keys, tokens, calendar links and camera passwords are never built into the app. They are kept in
+  its private storage on the TV.
+- Cloud backup and device-to-device transfer are turned off for all of it.
+- The phone page never receives a saved secret; it is only told that one exists.
+- Changing the Home Assistant address means typing the token again, so a saved token isn't sent
+  somewhere new.
+- Lintel's own log lines contain no tokens, links or titles.
+
+### Permissions and access
+
+- The accessibility service **can't read what is on screen**. See [Permissions](#permissions) for
+  what it does with remote key presses.
+- Notification access is used only to find what is playing, and opts out of receiving notifications.
+- The services other parts of Android can reach require system-only permissions. The commands that
+  reset the PIN, test a pop-up or announce a watchdog repair can only be sent by the system or adb.
+
+### Settings from your phone
+
+- The TV runs this page only while its screen is open, for ten minutes at most.
+- It answers home-network addresses only.
+- Reading or saving settings needs a random one-off 128-bit code from the QR code. Twenty wrong
+  codes lock it.
+- Requests must name the TV's own address, are limited in size, time and number, and the page is
+  served with a strict content security policy and no caching.
+- An optional four-digit PIN guards the screen, with a one-minute wait after five wrong tries.
+
+### Smart home controls
+
+- Lights, switches, fans and toggles can only be switched if you added them to Lintel.
+- Changing the heating is off until you turn it on, and stays within the thermostat's range.
+- Entity names are checked before being used in a request to Home Assistant.
+
+### Where to take care
+
+- **The phone page is plain HTTP.** Someone able to watch your network while you use it could read
+  the code and anything you type.
+- Home Assistant over `http://` and most camera streams aren't encrypted on your network either.
+- An accessibility service is a powerful permission: Android sends it every remote key press.
+- The PIN keeps people in the room out. It is not protection against anyone who can read the TV's
+  files.
+- Anyone holding the remote can use the cameras and controls you have added.
+- On Android 9 and 10 (including Fire OS 7), another app with storage permission could place a
+  settings file where Lintel imports it from.
+- **Turn debugging off after setup.** If you run the [watchdog](watchdog/), debugging stays on and
+  the key in its volume can control the TV, so protect that machine.
+- The setup scripts back up first and ask before each permission. Piping a script from the internet
+  means trusting it: download and read it first if you prefer.
+- For Home Assistant, make a separate non-administrator user for the TV.
 
 ## Known limits
 
