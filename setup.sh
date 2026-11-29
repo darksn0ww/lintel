@@ -520,14 +520,6 @@ nest() {
   C=$(add "$C" nest "{$n}")
 }
 
-# The app's video library gets a link wrong if its password has an @ in it.
-at_in_password() { # link
-  local authority=${1#*://}
-  authority=${authority%%/*}
-  case $authority in *@*@* | *%40*@*) return 0 ;; esac
-  return 1
-}
-
 create_config() { # path
   say "  Leave anything blank to skip it."
   C=""
@@ -571,10 +563,6 @@ Cameras by RTSP link${HA_CAMERAS:+ (as well as those from Home Assistant)}"
     url=$(ask "  Low quality RTSP link (for the tile)") || exit 1
     hd=$(ask "  High quality link for full screen (optional)") || exit 1
     [ -n "$url" ] || continue
-    if at_in_password "$url" || at_in_password "$hd"; then
-      say "  A camera link's user name or password can't contain @ (encoded or not). Change it in the camera's app, or add the camera from Home Assistant."
-      continue
-    fi
     camera=$(add "$(add "" name "$(json "$name")")" url "$(json "$url")")
     [ -n "$hd" ] && camera=$(add "$camera" hd "$(json "$hd")")
     cameras="$cameras${cameras:+,}{$camera}"

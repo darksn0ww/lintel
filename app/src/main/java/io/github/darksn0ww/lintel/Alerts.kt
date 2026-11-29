@@ -208,7 +208,7 @@ class CameraPopup(private val service: AccessibilityService) {
                 }
             })
             playWhenReady = true
-            if (!camera.fromHomeAssistant && !camera.unplayable) {
+            if (!camera.fromHomeAssistant) {
                 setMediaSource(videoSource(camera.streamUrl))
                 prepare()
             }

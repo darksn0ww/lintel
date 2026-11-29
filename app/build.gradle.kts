@@ -12,13 +12,13 @@ val signingFile = System.getenv("RELEASE_SIGNING")?.let { file(it) }
 
 android {
     namespace = "io.github.darksn0ww.lintel"
-    compileSdk = 34
+    compileSdk = 35
     defaultConfig {
         applicationId = "io.github.darksn0ww.lintel"
         minSdk = 28
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
     signingConfigs {
         if (signingFile != null) create("published") {
@@ -55,9 +55,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.5")
     implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-exoplayer-rtsp:1.4.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.4.1") // live video from Home Assistant
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-rtsp:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1") // live video from Home Assistant
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.zxing:core:3.5.3") // the QR code for phone settings
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

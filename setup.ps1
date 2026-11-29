@@ -438,9 +438,7 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
             $camera = [ordered]@{ name = $name; url = (Ask '  Low quality RTSP link (for the tile)') }
             $hd = Ask '  High quality link for full screen (optional)'
             if ($hd) { $camera.hd = $hd }
-            $bad = @($camera.url, $hd) | Where-Object { $_ -match '://[^/]*(@[^/]*@|%40[^/]*@)' }
-            if ($bad) { Write-Host "  A camera link's user name or password can't contain @ (encoded or not). Change it in the camera's app, or add the camera from Home Assistant." }
-            elseif ($camera.url) { $camera }
+            if ($camera.url) { $camera }
         })
         $config.cameras = @($script:HaCameras) + @($cameras)
         Save-Text $path (ConvertTo-Json -InputObject $config -Depth 6)

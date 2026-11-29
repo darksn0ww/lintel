@@ -27,33 +27,36 @@ data class Camera(
     val name: String, val url: String = "", val hd: String = "",
     val entity: String = "", // optional Home Assistant `camera` entity, for quick still pictures
 ) {
-    /** A link the video library would get wrong, see [atInPassword]. It is never connected to. */
-    val unplayable: Boolean get() = atInPassword(url)
-    /** With no link of its own (or none that can be used), pictures and video come from Home Assistant. */
-    val fromHomeAssistant: Boolean get() = url.isBlank() || (unplayable && entity.isNotBlank())
+    /** With no link of its own, pictures and video come from Home Assistant. */
+    val fromHomeAssistant: Boolean get() = url.isBlank()
     val streamUrl: String get() = plain(url)
-    val hdStreamUrl: String get() = plain(hd.takeIf { it.isNotBlank() && !atInPassword(it) } ?: url)
+    val hdStreamUrl: String get() = plain(hd.ifBlank { url })
 
     /**
      * UniFi Protect gives rtsps://host:7441/<id>?enableSrtp; Media3 needs its plain RTSP alias on 7447.
      * Any other link is used exactly as written.
      */
     private fun plain(link: String): String {
-        val u = runCatching { URI(link) }.getOrNull() ?: return link
+        val ready = encodedLogin(link)
+        val u = runCatching { URI(ready) }.getOrNull() ?: return ready
         val protect = u.scheme.equals("rtsps", true) && u.port == 7441 && u.query.orEmpty().contains("enableSrtp")
-        return if (protect) "rtsp://${u.host}:7447${u.rawPath}" else link
+        return if (protect) "rtsp://${u.host}:7447${u.rawPath}" else ready
     }
 }
 
 /**
- * Whether [link] has an `@` in its user name or password. The video library (Media3 1.4) splits such
- * a link in the wrong place and looks up part of the password as if it were the camera's address.
+ * [link] with any `@` inside its user name or password written as `%40`. A password can hold one,
+ * and typed as it is the video library would take what follows it for the camera's address.
  */
-fun atInPassword(link: String): Boolean {
-    val authority = link.substringAfter("://", "").takeWhile { it != '/' && it != '?' && it != '#' }
-    if ('@' !in authority) return false
-    val login = authority.substringBeforeLast('@')
-    return '@' in login || login.contains("%40")
+fun encodedLogin(link: String): String {
+    val start = link.indexOf("://")
+    if (start < 0) return link
+    val after = link.substring(start + 3)
+    val end = after.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) after.length else it }
+    val authority = after.substring(0, end)
+    val at = authority.lastIndexOf('@')
+    if (at < 0) return link
+    return link.substring(0, start + 3) + authority.substring(0, at).replace("@", "%40") + authority.substring(at) + after.substring(end)
 }
 
 data class Config(

@@ -497,9 +497,8 @@ Lintel shows the last still until then. Its **Preload camera stream** setting ma
 
        "cameras": [{"name": "Front", "url": "rtsp://user:password@192.168.1.20:554/stream2", "hd": "rtsp://user:password@192.168.1.20:554/stream1"}]
 
-A password containing characters such as `:` or `/` must be percent-encoded. **A camera's user name or password
-can't contain `@`**, encoded or not: the video library gets such a link wrong, so Lintel won't connect to it.
-Change the password, or add the camera from Home Assistant.
+A password containing characters such as `/`, `?` or `#` must be percent-encoded. An `@` works typed
+as it is or as `%40`.
 
 ### Camera pictures from Home Assistant
 

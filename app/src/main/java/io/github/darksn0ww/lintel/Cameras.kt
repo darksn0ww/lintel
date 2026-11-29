@@ -161,7 +161,7 @@ fun videoSource(link: String): MediaSource =
 /** Where to play [cam] from now; null if Home Assistant won't say. Blocking. */
 fun videoLink(cam: Camera, fullSize: Boolean, home: HomeAssistant?): String? =
     if (!cam.fromHomeAssistant) {
-        if (cam.unplayable) null else if (fullSize) cam.hdStreamUrl else cam.streamUrl
+        if (fullSize) cam.hdStreamUrl else cam.streamUrl
     } else {
         runCatching { home!!.liveStream(cam.entity) }.getOrNull()
     }
@@ -211,9 +211,6 @@ fun rememberCameraFeeds(cams: List<Camera>, everySeconds: Int, paused: Boolean, 
                         // No link to fall back on: keep the last picture and try again.
                         feeds[i].shotAt = SystemClock.elapsedRealtime()
                         Diag.record("Camera ${i + 1}", "failed: no picture from Home Assistant")
-                    } else if (cams[i].unplayable) {
-                        feeds[i].shotAt = SystemClock.elapsedRealtime()
-                        Diag.record("Camera ${i + 1}", "failed: link not supported")
                     } else {
                         feeds[i].still = null // fall back to the camera itself
                         grabFrame(cams[i], feeds[i], "Camera ${i + 1}")
@@ -310,9 +307,7 @@ fun LiveVideo(cam: Camera, ha: HaConfig?, still: ImageBitmap?, modifier: Modifie
     DisposableEffect(player) { onDispose { player.release() } }
     // Asked for again after an error: Home Assistant's address runs out.
     // Cancelled when the screen goes, so a slow reply can't start video behind another app.
-    val unusable = cam.unplayable && !cam.fromHomeAssistant
     LaunchedEffect(attempt, owner) {
-        if (unusable) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val home = ha?.takeIf { it.connected }?.let { HomeAssistant(it.url, it.token) }
             val link = withContext(Dispatchers.IO) { videoLink(cam, fullSize = true, home) }
@@ -335,9 +330,7 @@ fun LiveVideo(cam: Camera, ha: HaConfig?, still: ImageBitmap?, modifier: Modifie
             modifier = Modifier.videoShape(aspect),
         )
         // Home Assistant can take ten seconds to start a stream: show the last picture meanwhile.
-        if (unusable) {
-            Txt("This camera's link has an @ in its user name or password, which Lintel can't use.", 16.sp, shadow = false)
-        } else if (!showing) {
+        if (!showing) {
             still?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
             Txt(
                 "Connecting…", 16.sp,

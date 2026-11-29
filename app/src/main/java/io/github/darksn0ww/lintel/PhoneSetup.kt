@@ -107,11 +107,6 @@ fun applyEdit(current: JSONObject, edit: JSONObject): JSONObject {
             if (name.isEmpty() || source.isEmpty()) {
                 throw Refused("Each camera needs a name, and a link or a Home Assistant camera")
             }
-            if (atInPassword(camera.optString("url")) && c.optString("url").isNotBlank() ||
-                atInPassword(camera.optString("hd")) && c.optString("hd").isNotBlank()
-            ) {
-                throw Refused("A camera link's user name or password can't contain @. Change it in the camera's app, or add the camera from Home Assistant")
-            }
             val entity = camera.optString("entity")
             // Only a changed one: an old saved value mustn't stop everything else being saved.
             if (entity.isNotEmpty() && entity != kept?.optString("entity") && !entity.matches(Regex("camera\\.[a-z0-9_]+"))) {

@@ -41,19 +41,20 @@ class HaCameraTest {
         assertNull(videoLink(Camera("B", entity = "camera.b"), fullSize = true, home = null))
     }
 
-    @Test fun aPasswordWithAnAtIsNeverConnectedTo() {
-        listOf("rtsp://u:pa%40ss@192.0.2.1/s", "rtsp://u:pa@ss@192.0.2.1/s").forEach { assertTrue(it, atInPassword(it)) }
-        listOf("rtsp://u:pa%3Ass@192.0.2.1/s", "rtsp://192.0.2.1/a@b", "rtsp://192.0.2.1/s", "").forEach { assertFalse(it, atInPassword(it)) }
-        assertNull(videoLink(Camera("A", "rtsp://u:pa%40ss@192.0.2.1/s"), fullSize = false, home = null))
-        assertTrue(Camera("A", "rtsp://u:pa%40ss@192.0.2.1/s", entity = "camera.a").fromHomeAssistant)
-        assertThrows(Refused::class.java) { edit(JSONObject().put("name", "A").put("url", "rtsp://u:pa%40ss@192.0.2.1/s")) }
+    @Test fun anAtInAPasswordIsEncodedForTheVideoLibrary() {
+        assertEquals("rtsp://u:pa%40ss@192.0.2.1:554/s", encodedLogin("rtsp://u:pa@ss@192.0.2.1:554/s"))
+        assertEquals("rtsp://me%40x:p%40%40@cam/s", encodedLogin("rtsp://me@x:p@@@cam/s"))
+        for (same in listOf("rtsp://u:pa%40ss@192.0.2.1/s", "rtsp://u:p@cam/s", "rtsp://cam/a@b", "rtsp://cam/s?x=@", "", "nonsense")) {
+            assertEquals(same, encodedLogin(same))
+        }
+        assertEquals("rtsp://u:a%40b@cam/low", Camera("A", "rtsp://u:a@b@cam/low").streamUrl)
+        assertEquals("rtsp://u:a%40b@cam/hd", Camera("A", "rtsp://u:a@b@cam/low", "rtsp://u:a@b@cam/hd").hdStreamUrl)
     }
 
     @Test fun anEmptyLinkSkipsThatCameraAndKeepsTheRest() {
         val file = java.io.File.createTempFile("cfg", ".json").apply { writeText("""{"cameras":[{"name":"a","url":""}],"place":"X"}""") }
         val stored = java.io.File.createTempFile("old", ".json")
         assertTrue(Config.accept(file, stored))
-        assertEquals("rtsp://cam/low", Camera("A", "rtsp://cam/low", "rtsp://u:a%40b@cam/hd").hdStreamUrl)
     }
 
     @Test fun anOldOddEntityDoesNotBlockSaving() {
