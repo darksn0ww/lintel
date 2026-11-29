@@ -48,6 +48,9 @@ class HaCameraTest {
             assertEquals(same, encodedLogin(same))
         }
         assertEquals("rtsp://u:a%40b@cam/low", Camera("A", "rtsp://u:a@b@cam/low").streamUrl)
+        assertEquals("192.0.2.1", hostOf("rtsp://u:pa@ss@192.0.2.1/s"))
+        val raw = JSONObject("""{"cameras":[{"name":"A","url":"rtsp://u:SECRET@WORD@192.0.2.1/s"}]}""")
+        assertFalse(redact("a SECRET@WORD b", raw).contains("SECRET"))
         assertEquals("rtsp://u:a%40b@cam/hd", Camera("A", "rtsp://u:a@b@cam/low", "rtsp://u:a@b@cam/hd").hdStreamUrl)
     }
 

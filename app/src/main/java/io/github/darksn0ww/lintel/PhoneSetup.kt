@@ -24,7 +24,7 @@ private fun JSONObject.texts(key: String): List<String> =
     optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
 
 /** Just the server's name, so a saved link can be recognised without giving away what's secret in it. */
-fun hostOf(link: String): String = runCatching { URI(link.trim()).host }.getOrNull().orEmpty().ifEmpty { "saved link" }
+fun hostOf(link: String): String = runCatching { URI(encodedLogin(link.trim())).host }.getOrNull().orEmpty().ifEmpty { "saved link" }
 
 private val PLAIN = listOf("setupDone", "unsplashMix", "webArtwork", "nowPlaying", "twelveHourClock", "place", "location", "latitude", "longitude", "wallpaperMinutes", "updateCheck", "autoUpdate", "musicScreen", "musicScreenStatus")
 private val HA_PLAIN = listOf("climate", "temperature", "humidity", "name", "vacuum", "battery", "mapSelect", "dockMap")

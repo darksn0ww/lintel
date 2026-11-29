@@ -130,7 +130,7 @@ private fun privateValues(config: JSONObject): List<String> {
                 if (secret || entity) found += value
                 if ("://" in value) {
                     found += value
-                    runCatching { URI(value.trim()) }.getOrNull()?.let { u ->
+                    runCatching { URI(encodedLogin(value.trim())) }.getOrNull()?.let { u ->
                         u.host?.let { found += it }
                         u.userInfo?.split(':')?.let { found += it }
                     }

@@ -243,7 +243,7 @@ This switches on an accessibility service (see [Permissions](#permissions)).
 ## Requirements to build from source
 
 - A Google TV / Android TV device (Android 9 or later) with Wireless debugging
-- JDK 17, the Android SDK (platform 34) and `adb`. `deploy.sh` is written for zsh.
+- JDK 17, the Android SDK (platform 35) and `adb`. `deploy.sh` is written for zsh.
 
 ## Build and install
 
@@ -497,7 +497,7 @@ Lintel shows the last still until then. Its **Preload camera stream** setting ma
 
        "cameras": [{"name": "Front", "url": "rtsp://user:password@192.168.1.20:554/stream2", "hd": "rtsp://user:password@192.168.1.20:554/stream1"}]
 
-A password containing characters such as `/`, `?` or `#` must be percent-encoded. An `@` works typed
+A password containing `/`, `?`, `#` or `%` must be percent-encoded. An `@` works typed
 as it is or as `%40`.
 
 ### Camera pictures from Home Assistant
