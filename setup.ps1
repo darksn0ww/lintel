@@ -597,6 +597,16 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
 
     function Test-MayListen { "$(Tv settings get secure enabled_notification_listeners)".Contains($Listener) }
 
+    # Allows notification access. The TV can take a moment to say so, so wait before judging.
+    function Enable-Listener {
+        Tv cmd notification allow_listener $Listener | Out-Null
+        foreach ($i in 1..5) {
+            if (Test-MayListen) { return $true }
+            Start-Sleep 1
+        }
+        return $false
+    }
+
     # Everything Lintel needs permission for, asked one at a time, then checked on the TV itself.
     function Grant-Access($path) {
         Step 'Access'
@@ -614,11 +624,9 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
         if (Test-MayListen) {
             Tv cmd notification disallow_listener $Listener | Out-Null
             Start-Sleep 1
-            Tv cmd notification allow_listener $Listener | Out-Null
-            Ok 'Already allowed.'
+            if (Enable-Listener) { Ok 'Already allowed.' } else { Warn "It didn't come back on. Run this again." }
         } elseif (YesNo 'Allow it?') {
-            Tv cmd notification allow_listener $Listener | Out-Null
-            if (Test-MayListen) { Ok 'Allowed.' } else { Warn "That didn't work. Run this again, or do without those features." }
+            if (Enable-Listener) { Ok 'Allowed.' } else { Warn "That didn't work. Run this again, or do without those features." }
         }
 
         Set-AutoUpdate $path

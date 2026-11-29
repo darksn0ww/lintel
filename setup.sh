@@ -735,6 +735,17 @@ offer_to_remove_old() {
 
 may_listen() { tv settings get secure enabled_notification_listeners | grep -q "$LISTENER"; }
 
+# Allows notification access. The TV can take a moment to say so, so wait before judging.
+allow_listener() {
+  tv cmd notification allow_listener $LISTENER >/dev/null
+  local i
+  for i in 1 2 3 4 5; do
+    may_listen && return 0
+    sleep 1
+  done
+  return 1
+}
+
 # Everything Lintel needs permission for, asked one at a time, then checked on the TV itself.
 grant_access() { # settings file
   step "Access"
@@ -756,8 +767,7 @@ grant_access() { # settings file
   Lintel doesn't read your notifications."
   if restart_listener; then ok "Already allowed."
   elif yes_no "Allow it?"; then
-    tv cmd notification allow_listener $LISTENER >/dev/null
-    if may_listen; then ok "Allowed."; else warn "That didn't work. Run this again, or do without those features."; fi
+    if allow_listener; then ok "Allowed."; else warn "That didn't work. Run this again, or do without those features."; fi
   fi
 
   allow_updates "${1:-}"
@@ -907,7 +917,7 @@ restart_listener() {
   tv settings get secure enabled_notification_listeners | grep -q $LISTENER || return 1
   tv cmd notification disallow_listener $LISTENER >/dev/null
   sleep 1
-  tv cmd notification allow_listener $LISTENER >/dev/null
+  allow_listener
 }
 
 unattended() { # apk config enable-only pull-only
