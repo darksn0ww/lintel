@@ -617,6 +617,11 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
   means trusting it: download and read it first if you prefer.
 - For Home Assistant, make a separate non-administrator user for the TV.
 
+### Reporting a problem
+
+Found a security hole? Please [report it privately](https://github.com/darksn0ww/lintel/security/advisories/new)
+rather than opening a public issue. Leave tokens, camera links and calendar links out of the report.
+
 ## Known limits
 
 - Some TVs (TCL, for one) block auto-start, so after a restart Google TV's home returns. Run the
