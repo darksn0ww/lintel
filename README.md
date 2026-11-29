@@ -623,9 +623,8 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
 | Connection | Can it be encrypted? | How |
 | --- | --- | --- |
 | Home Assistant, including camera pictures taken from it | **Yes, today** | Give Lintel an `https://` address with a publicly trusted certificate, for example your own domain through a reverse proxy, or Home Assistant Cloud. A self-signed certificate won't work. |
-| Video from cameras that offer RTSPS, such as UniFi Protect | Not yet | It would need changes to Lintel. An `rtsps://` link is **not** encrypted today, and UniFi Protect's usual link is switched to plain RTSP. |
-| Video from cameras that only offer RTSP, such as Tapo | No | The camera would have to support it. |
-| Settings from your phone | Not yet | Lintel could encrypt what is sent, using a key from the QR code. That would stop someone listening, but not someone who can tamper with your network. |
+| Camera video | No | Lintel doesn't encrypt it, even from an `rtsps://` link, and UniFi Protect's usual link is switched to plain RTSP. |
+| Settings from your phone | No | Only use it on a network you trust. |
 
 ### Reporting a problem
 
