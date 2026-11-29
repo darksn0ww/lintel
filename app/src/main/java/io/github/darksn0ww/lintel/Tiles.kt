@@ -51,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -98,7 +97,9 @@ fun TileRow(
         CompositionLocalProvider(LocalBringIntoViewSpec provides rowScroll) {
             LazyRow(
                 state = state,
-                modifier = Modifier.fillMaxWidth().focusRestorer(),
+                // No focusRestorer(): with this Compose version, removing a card that a row remembered (an
+                // app uninstalled, something finished in "Continue watching") crashes the app.
+                modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = RowInset, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(26.dp),
                 content = content,
