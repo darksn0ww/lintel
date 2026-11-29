@@ -604,7 +604,8 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
 
 - **The phone page is plain HTTP.** Someone able to watch your network while you use it could read
   the code and anything you type.
-- Home Assistant over `http://` and most camera streams aren't encrypted on your network either.
+- Home Assistant over `http://` isn't encrypted, and neither is any camera video. Some of this you
+  can change: see [encryption on your network](#encryption-on-your-network).
 - An accessibility service is a powerful permission: Android sends it every remote key press.
 - The PIN keeps people in the room out. It is not protection against anyone who can read the TV's
   files.
@@ -616,6 +617,15 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
 - The setup scripts back up first and ask before each permission. Piping a script from the internet
   means trusting it: download and read it first if you prefer.
 - For Home Assistant, make a separate non-administrator user for the TV.
+
+### Encryption on your network
+
+| Connection | Can it be encrypted? | How |
+| --- | --- | --- |
+| Home Assistant, including camera pictures taken from it | **Yes, today** | Give Lintel an `https://` address with a publicly trusted certificate, for example your own domain through a reverse proxy, or Home Assistant Cloud. A self-signed certificate won't work. |
+| Video from cameras that offer RTSPS, such as UniFi Protect | Not yet | It would need changes to Lintel. An `rtsps://` link is **not** encrypted today, and UniFi Protect's usual link is switched to plain RTSP. |
+| Video from cameras that only offer RTSP, such as Tapo | No | The camera would have to support it. |
+| Settings from your phone | Not yet | Lintel could encrypt what is sent, using a key from the QR code. That would stop someone listening, but not someone who can tamper with your network. |
 
 ### Reporting a problem
 
