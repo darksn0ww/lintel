@@ -100,12 +100,14 @@ fun Header(
         widgets.forEach { widget ->
             when (widget) {
                 "clock" -> ClockCard(now, Modifier.width(160.dp).fillMaxHeight())
-                // The calendar takes up whatever room is left; without it, the weather does.
-                "weather" -> WeatherCard(
-                    weather, place, onWeather,
-                    if (lastSlot) weatherModifier.width(if (third) 292.dp else 372.dp).fillMaxHeight()
-                    else weatherModifier.weight(1f).fillMaxHeight(),
-                )
+                // The calendar takes up whatever room is left; without it, the weather takes some of
+                // it, up to half as much again as usual: any wider and it looks stretched.
+                "weather" -> {
+                    val usual = if (third) 292.dp else 372.dp
+                    val width = if (lastSlot) weatherModifier.width(usual)
+                    else weatherModifier.weight(1f, fill = false).width(usual * 1.5f)
+                    WeatherCard(weather, place, onWeather, width.fillMaxHeight())
+                }
                 "heating" -> if (heating != null) {
                     HeatingCard(heating, onLink, onPanel, side)
                 } else if (onPanel != null) {

@@ -139,7 +139,7 @@ class HeatingTest {
     }
 
     /** A one-route-table stand-in for Home Assistant. */
-    private class FakeHa(var routes: Map<String, Pair<Int, String>>) : AutoCloseable {
+    internal class FakeHa(var routes: Map<String, Pair<Int, String>>) : AutoCloseable {
         private val server = ServerSocket(0)
         val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
         val url = "http://127.0.0.1:${server.localPort}"

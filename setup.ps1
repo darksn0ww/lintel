@@ -380,6 +380,9 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
                 }
             }
         }
+        $script:HaCameras = @(foreach ($d in @(Pick 'Cameras to show from Home Assistant (you can add RTSP links after)' (Of 'camera') -Several)) {
+            [ordered]@{ name = (Ask "  Name for $d" (($d.Split('.')[1] -replace '_[a-z]*_resolution_channel.*', '') -replace '_', ' ')); entity = $d }
+        })
         $devices = @(foreach ($d in @(Pick 'Plugs and lights the TV may switch' (Of 'light|switch|fan|input_boolean') -Several)) {
             [ordered]@{ name = (Ask "  Name for $d" ($d.Split('.')[1] -replace '_', ' ')); entity = $d }
         })
@@ -416,13 +419,7 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
             $calendars = @(while ($v = Ask '  Calendar link, webcal:// or https:// .ics (blank when done)') { $v })
         }
         $config.calendars = $calendars
-        $cameras = @(while ($name = Ask 'Camera name (blank when done)') {
-            $camera = [ordered]@{ name = $name; url = (Ask '  Low quality RTSP link (for the tile)') }
-            $hd = Ask '  High quality link for full screen (optional)'
-            if ($hd) { $camera.hd = $hd }
-            if ($camera.url) { $camera }
-        })
-        $config.cameras = $cameras
+        $script:HaCameras = @()
         if ($script:HomeAssistant) {
             Set-HomeAssistant $config
         } else {
@@ -436,6 +433,16 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
                 '3' { Set-Nest $config }
             }
         }
+        Write-Host "`nCameras by RTSP link"
+        $cameras = @(while ($name = Ask 'Camera name (blank when done)') {
+            $camera = [ordered]@{ name = $name; url = (Ask '  Low quality RTSP link (for the tile)') }
+            $hd = Ask '  High quality link for full screen (optional)'
+            if ($hd) { $camera.hd = $hd }
+            $bad = @($camera.url, $hd) | Where-Object { $_ -match '://[^/]*(@[^/]*@|%40[^/]*@)' }
+            if ($bad) { Write-Host "  A camera link's user name or password can't contain @ (encoded or not). Change it in the camera's app, or add the camera from Home Assistant." }
+            elseif ($camera.url) { $camera }
+        })
+        $config.cameras = @($script:HaCameras) + @($cameras)
         Save-Text $path (ConvertTo-Json -InputObject $config -Depth 6)
         Ok "Saved to $path. It holds private links and keys: don't share it."
     }
@@ -458,6 +465,7 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
   Vacuum, lights and plugs              yes          no
   Doorbell and motion pop-ups           yes          no
   Quicker, lighter camera thumbnails    yes          no
+  Cameras picked from a list, no links  yes          no
 
   With it: you need a Home Assistant server that the TV can reach, and a token for it.
   Without it: tado allows about 100 requests a day, so readings are less frequent;
@@ -479,31 +487,24 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
         if ($script:Installed) {
             Write-Host "`n  1. Keep the settings on the TV, and change them from your phone (recommended)`n  2. Answer the questions again here, which replaces them"
         } else {
-            Write-Host "`n  1. Set them up from your phone once it's installed (recommended)`n  2. Answer questions here instead (needed for Google Nest, or tado without Home Assistant)"
+            Write-Host "`n  1. Set up from your phone once it's installed: a short guide asks there (recommended)`n  2. Answer the questions here instead (needed for Google Nest, or tado without Home Assistant)"
         }
         $choice = Ask 'Which?' '1'
         # Keeping what's on the TV: nothing to decide.
         if ($choice -ne '2' -and $script:Installed) { return }
-        Select-HomeAssistant
         if ($choice -eq '2') {
+            Select-HomeAssistant
             if ((Test-Path $local) -and -not (YesNo 'Overwrite the existing config.json?' 'n')) { throw 'Nothing changed.' }
             New-Config $local
             $script:Config = $local
             $script:Generated = $true
         } else {
-            if ($script:HomeAssistant) {
-                Write-Host "`n  Once it's installed, open Settings from phone and enter your Home Assistant address and token.`n  Make a user for the TV with Administrator off, and a token under Security > Long-lived access tokens."
-            } else {
-                Write-Host '  For tado or Google Nest, run this again and choose to answer questions here.'
-            }
-            # The phone page can't look a town up by name, so ask that here.
-            $settings = [ordered]@{}
-            Set-Location-Settings $settings
+            Write-Host "`n  Nothing else to answer about settings here: on the TV, choose Settings from phone and a short`n  guide asks for the rest."
             $script:Scratch = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
             New-Item -ItemType Directory $script:Scratch | Out-Null
             $script:Config = Join-Path $script:Scratch 'config.json'
             $script:Generated = $true
-            Save-Text $script:Config (ConvertTo-Json -InputObject $settings -Depth 6)
+            Save-Text $script:Config '{}'
         }
     }
 
@@ -653,7 +654,7 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
                else { 'a notice appears; choose Update in the Apps row' }
         Write-Host "`n$Rule" -ForegroundColor DarkGray
         Write-Host "  [OK] Done. You shouldn't need this computer again.`n" -ForegroundColor Green
-        Write-Host "  - Settings    Apps row > Settings from phone`n  - Favourites  hold OK on any app`n  - Updates     $how"
+        Write-Host "  - Settings    Apps row > Settings from phone (the first time, it guides you)`n  - Favourites  hold OK on any app`n  - Updates     $how"
         if ((Tv getprop ro.product.manufacturer).Trim() -eq 'TCL') {
             Write-Host ''
             Warn "TCL TVs switch the Home button off after a restart. Run the watchdog container to`n    switch it back on; it needs debugging left on. Without it, run this script again."

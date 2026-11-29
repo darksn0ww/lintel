@@ -9,7 +9,7 @@
   "unsplashMix": false,
   "wallpaper": "",
   "calendars": ["webcal://example.com/your-calendar.ics"],
-  "cameras": [{"name": "Front", "url": "rtsps://PROTECT_IP:7441/LOW_STREAM_ID?enableSrtp", "hd": "rtsps://PROTECT_IP:7441/HIGH_STREAM_ID?enableSrtp", "entity": ""}],
+  "cameras": [{"name": "Front", "url": "rtsps://PROTECT_IP:7441/LOW_STREAM_ID?enableSrtp", "hd": "rtsps://PROTECT_IP:7441/HIGH_STREAM_ID?enableSrtp", "entity": ""}, {"name": "Garden", "entity": "camera.garden"}],
   "snapshotSeconds": 15,
   "favourites": ["com.plexapp.android", "com.google.android.youtube.tv"],
   "hidden": [],

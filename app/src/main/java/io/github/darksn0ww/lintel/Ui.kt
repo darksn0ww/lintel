@@ -220,8 +220,8 @@ fun Dashboard(homePresses: StateFlow<Int>) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 value = runCatching { withContext(Dispatchers.IO) { nest.read() } }.fold(
-                    { last = it; HeatingState.Reading(it) },
-                    { HeatingState.Reading(last, it.message ?: "Nest unavailable") },
+                    { last = it; Diag.ok("Nest"); HeatingState.Reading(it) },
+                    { Diag.failed("Nest", it); HeatingState.Reading(last, it.message ?: "Nest unavailable") },
                 )
                 delay(5 * 60_000L)
             }
@@ -455,7 +455,7 @@ fun Dashboard(homePresses: StateFlow<Int>) {
                 }
                 PinGate(close) { PhoneSetupScreen(close) }
             } else if (fc != null && fc in cams.indices) {
-                FullCamera(cams, fc, onChange = { fullCam = it; lastCam = it }, onClose = { fullCam = null })
+                FullCamera(cams, fc, ha, feeds.getOrNull(fc)?.still, onChange = { fullCam = it; lastCam = it }, onClose = { fullCam = null })
             } else if (screen == "weather" && weather != null) {
                 WeatherScreen(weather!!, config.place.ifBlank { foundPlace }) { screen = null }
             } else if (screen == "calendar") {
@@ -582,7 +582,7 @@ fun Dashboard(homePresses: StateFlow<Int>) {
                             "cameras" -> {
                                 if (cams.isNotEmpty() && feeds.size == cams.size) item(key = "cams") {
                                     TileRow("Cameras") {
-                                        itemsIndexed(cams, key = { i, c -> "$i${c.url}" }) { i, c ->
+                                        itemsIndexed(cams, key = { i, c -> "$i${c.url}${c.entity}" }) { i, c ->
                                             DisposableEffect(feeds[i]) {
                                                 feeds[i].visible = true
                                                 onDispose { feeds[i].visible = false }

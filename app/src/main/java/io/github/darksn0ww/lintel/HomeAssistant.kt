@@ -43,15 +43,45 @@ class HomeAssistant(baseUrl: String, private val token: String) {
         return runCatching { parseEntity(body) }.getOrElse { throw HaException("bad response") }
     }
 
+    /** Like [state], but null if there is no such entity: for something only some homes have. */
+    fun find(entityId: String): HaEntity? {
+        val body = try {
+            exchange("$base/api/states/${checked(entityId)}", null).decodeToString()
+        } catch (e: HaException) {
+            if (e.message == "entity not found") return null
+            throw e
+        }
+        return runCatching { parseEntity(body) }.getOrElse { throw HaException("bad response") }
+    }
+
     /**
      * The entities that are settings of a device rather than things to switch (a camera's privacy
      * mode, a vacuum's child lock), or are hidden. Null if Home Assistant won't say. Only its
      * WebSocket API tells; an ordinary user may ask. Blocking.
      */
-    fun settingsEntities(): Set<String>? {
-        val answer = CompletableFuture<Set<String>?>()
+    fun settingsEntities(): Set<String>? =
+        socket(JSONObject().put("type", "config/entity_registry/list_for_display"))
+            ?.let { runCatching { settingsIn(it.getJSONObject("result")) }.getOrNull() }
+
+    /**
+     * The address of a camera's live video, as Home Assistant streams it (HLS). It holds a key of
+     * its own that runs out, so ask again each time rather than keeping it. Blocking.
+     */
+    fun liveStream(entityId: String): String {
+        if (!entityId.matches(Regex("camera\\.[a-z0-9_]+"))) throw HaException("not a camera entity")
+        val reply = socket(JSONObject().put("type", "camera/stream").put("entity_id", entityId).put("format", "hls"))
+            ?: throw HaException("offline")
+        // Only a path on Home Assistant itself is followed.
+        val path = reply.optJSONObject("result")?.optString("url").orEmpty()
+        if (!path.startsWith("/") || path.startsWith("//")) throw HaException("no live video")
+        return base + path
+    }
+
+    /** One command over the WebSocket, signed in first. Its reply, or null. Blocking. */
+    private fun socket(command: JSONObject): JSONObject? {
+        val answer = CompletableFuture<JSONObject?>()
         val socket = try {
-            http.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).readTimeout(8, TimeUnit.SECONDS).build().newWebSocket(
+            http.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).readTimeout(15, TimeUnit.SECONDS).build().newWebSocket(
                 Request.Builder().url("$base/api/websocket").build(),
                 object : WebSocketListener() {
                     override fun onMessage(webSocket: WebSocket, text: String) {
@@ -59,8 +89,8 @@ class HomeAssistant(baseUrl: String, private val token: String) {
                             val message = JSONObject(text)
                             when (message.optString("type")) {
                                 "auth_required" -> webSocket.send(JSONObject().put("type", "auth").put("access_token", token.trim()).toString())
-                                "auth_ok" -> webSocket.send("""{"id":1,"type":"config/entity_registry/list_for_display"}""")
-                                "result" -> answer.complete(settingsIn(message.getJSONObject("result")))
+                                "auth_ok" -> webSocket.send(command.put("id", 1).toString())
+                                "result" -> answer.complete(message)
                                 else -> answer.complete(null)
                             }
                         }.onFailure { answer.complete(null) }
@@ -75,7 +105,8 @@ class HomeAssistant(baseUrl: String, private val token: String) {
             return null
         }
         return try {
-            answer.get(8, TimeUnit.SECONDS)
+            // Starting a stream can take Home Assistant a while.
+            answer.get(15, TimeUnit.SECONDS)
         } catch (e: Exception) {
             null
         } finally {
@@ -126,6 +157,14 @@ class HomeAssistant(baseUrl: String, private val token: String) {
         entityId.takeIf { it.matches(Regex("[a-z0-9_]+\\.[a-z0-9_]+")) } ?: throw HaException("entity not found")
 
     private fun send(url: String, json: String?): ByteArray =
+        try {
+            exchange(url, json).also { Diag.ok("Home Assistant") }
+        } catch (e: HaException) {
+            Diag.failed("Home Assistant", e)
+            throw e
+        }
+
+    private fun exchange(url: String, json: String?): ByteArray =
         try {
             val request = Request.Builder().url(url)
                 .header("Authorization", "Bearer ${token.trim()}")

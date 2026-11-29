@@ -7,7 +7,7 @@ with your weather, calendar, cameras, smart home and music on it. Written in Kot
 
 **[Quick setup](#quick-setup)** · [Features](#features) · [Supported devices](#supported-devices) ·
 [Settings](#settings) · [Smart home](#what-works-with-your-smart-home) · [Permissions](#permissions) ·
-[Security](#security) · [Known limits](#known-limits)
+[Security](#security) · [Bug reports](#bug-reports) · [Known limits](#known-limits)
 
 ![Home screen with clock, weather, heating, now playing, favourite apps and Continue watching](docs/images/home.jpg)
 
@@ -52,7 +52,7 @@ Giorgio Trovato and Alex Suprun (cameras).*
   (Wii, PS5, Blu-ray, soundbar and so on). Hold OK to move, remove and add favourites
 - **Continue watching:** what you recently played on this TV, optionally with artwork found online
 - **Now playing:** artwork with previous, play or pause, and next; select the artwork to open the player
-- **Cameras:** stills and full-screen live video from cameras that give an RTSP link
+- **Cameras:** stills and full-screen live video, picked [from Home Assistant](#cameras) or added by RTSP link
 - **Wallpaper:** photos from Unsplash by category, with a "New wallpaper" tile, or your own picture
 - **Layout:** choose which widgets and rows show, and in what order
 
@@ -60,8 +60,8 @@ Giorgio Trovato and Alex Suprun (cameras).*
 [what works](#what-works-with-your-smart-home))
 
 - Thermostats, with temperature changes if you allow them
-- Robot vacuums, and on/off control of lights, plugs, switches and fans
-- A doorbell, motion sensor or other trigger shows its camera [over whatever you're watching](#camera-pop-ups)
+- Robot vacuums (including emptying a Roborock dock), and on/off control of lights, plugs, switches and fans
+- A doorbell press shows its camera [over whatever you're watching](#camera-pop-ups), motion too if you like
 - Without Home Assistant, heating can come straight from [tado°](#heating-straight-from-tado) or
   [Google Nest](#google-nest-thermostat-experimental), view only
 
@@ -108,10 +108,10 @@ supported.
 | --- | --- | --- | --- |
 | Thermostat | `climate` | Temperature and target; warmer and cooler if you allow it | No changes while it is off or set to a heat and cool range |
 | Temperature or humidity sensor | `sensor` | Shown with the heating | Optional; replaces the thermostat's own reading |
-| Robot vacuum | `vacuum` | State, battery, start, pause and dock | A map needs an `image` entity for it. Choosing rooms is Roborock only |
+| Robot vacuum | `vacuum` | State, battery, start, pause and dock | A map needs an `image` entity for it. Choosing rooms and [emptying the dock](#smart-home-panel) are Roborock only |
 | Lights, plugs, switches, fans, toggles | `light`, `switch`, `fan`, `input_boolean` | On and off | No brightness, colour or speed |
-| Doorbell, motion sensor or other trigger | `binary_sensor`, `event`, or anything that turns on | A camera pops up over what you're watching | The camera needs to be added to Lintel |
-| Camera | An RTSP link, plus an optional `camera` entity | Pictures and live video | A camera with no RTSP link can't be added, even if Home Assistant shows it |
+| Doorbell (motion too, if you ask) | `event`, `binary_sensor`, or anything that turns on | A camera pops up over what you're watching | The camera needs to be added to Lintel |
+| Camera | `camera`, or its own RTSP link | Pictures and live video | See [Cameras](#cameras). Home Assistant must be able to stream it |
 | Maintenance readings (filter, brushes and so on) | `sensor` | Listed on the full screen when there are no lights or plugs | |
 
 Locks, blinds, garage doors and alarms are left out on purpose. Media players, scenes and
@@ -136,7 +136,8 @@ One command, run on a computer on the same network as the TV. Nothing needs inst
 **You only need the computer once.** The script asks which device you have, walks you through
 turning debugging on, and asks for the TV's IP address (on Google TV, also the ports and pairing
 code). It backs the TV up, installs the latest release and switches it on. For a new install you can
-then set everything up [from your phone](#settings-from-your-phone), or answer questions in the script.
+then set everything up [from your phone](#settings-from-your-phone), where a short guide asks the
+questions, or answer them in the script.
 If `adb` is missing it offers to download it from Google.
 
 Afterwards:
@@ -173,6 +174,7 @@ server; Lintel works either way.
 | Vacuum, lights, plugs, switches and fans | Yes | No |
 | Doorbell and motion pop-ups | Yes | No |
 | Quicker, lighter camera thumbnails | Yes | No |
+| Cameras picked from a list, with no links | Yes | No |
 
 With it you need a server the TV can reach and a token. Without it, tado allows about 100 requests a
 day, so readings are less frequent, and Google Nest is experimental and needs your own Google
@@ -274,7 +276,7 @@ settings and says so on screen. [config.example.json](config.example.json) shows
 | `unsplashMix` | `true` to mix up to five categories in each batch of 30 photos (one request each). Otherwise each batch is one category |
 | `wallpaper` | Your own picture instead: a web link, or `"file"` for a `wallpaper.img` next to `config.json` (the setup script handles this) |
 | `calendars` | `webcal://` or `https://` .ics links; without any, the widget shows this month |
-| `cameras` | `name`, `url` (low quality, for tiles), optional `hd` (full screen) and `entity` ([Home Assistant camera](#camera-pictures-from-home-assistant)) |
+| `cameras` | `name`, and either `entity` (a Home Assistant camera) or `url` (RTSP), with optional `hd` and `entity`. See [Cameras](#cameras) |
 | `snapshotSeconds` | How often camera stills refresh (default 15) |
 | `favourites`, `hidden` | Package names to pin or hide |
 | `layout` | [Which widgets and rows show](#layout), and in what order |
@@ -395,12 +397,17 @@ cooler buttons (half a degree each), which set the `climate` entity's target a m
 press. Not offered while the heating is off or in a heat and cool range, or with tado or Nest read
 directly.
 
+**Emptying the dustbin (Roborock):** if the dock can empty the vacuum, a bin button appears with the
+others. Nothing needs setting up, as long as Home Assistant still calls the switch
+`switch.<vacuum>_dock_dust_emptying`. It works while the vacuum is docked; press again to stop.
+
 **Cleaning chosen rooms (Roborock):** expand the panel and choose **Clean rooms…**. It lists the rooms
 of the floor the vacuum has selected, and nothing starts until you press **Clean**. Name your rooms in
 the Roborock app. If Home Assistant still shows them as "Room 16" and so on, so does Lintel.
 It won't offer rooms while the vacuum is docked on one floor with another floor's map selected.
 
-**What the TV can command:** only the entities listed in your settings, and for on/off tiles only
+**What the TV can command:** only the entities listed in your settings (plus your vacuum's own
+dustbin-emptying switch), and for on/off tiles only
 `light`, `switch`, `fan` and `input_boolean` devices. That is a limit of the app, not of the
 token, which can do whatever its Home Assistant user can.
 
@@ -454,18 +461,64 @@ You need your own credentials:
 See Google's [authorisation guide](https://developers.google.com/nest/device-access/authorize).
 The secret and token are stored in `config.json` and the app's private storage: keep them private.
 
-## Camera pictures from Home Assistant
+## Cameras
 
-Give a camera an `entity` (a Home Assistant `camera.…` ID, with `homeAssistant` set) and its tile
-is a picture fetched from Home Assistant, which is far less work for the TV than opening the video.
-If Home Assistant can't supply one, the tile uses `url` as before. Full screen is always live from
-the camera. A pop-up shows the picture at once and switches to live video when it starts.
+There are two ways to add a camera, and you can mix them.
+
+| | From Home Assistant | By RTSP link |
+| --- | --- | --- |
+| You need | Home Assistant with the camera added to it | A camera or recorder that gives an RTSP link |
+| On the TV | Pick it from a list; no links or camera passwords | Paste the link |
+| Live video | A few seconds behind | Near enough instant |
+| If Home Assistant is down | No pictures or video | Carries on |
+| Encrypted | Only if your Home Assistant is on `https` | No |
+
+**From Home Assistant**
+
+1. Add the camera to Home Assistant with its integration (UniFi Protect, ONVIF, Generic Camera and
+   so on) and check it plays live there.
+2. Connect Lintel to [Home Assistant](#heating-from-home-assistant).
+3. On your phone: **Settings from phone > Cameras > Add a camera from Home Assistant**. Or answer the
+   camera question in the [setup script](#quick-setup). Or in `config.json`:
+
+       "cameras": [{"name": "Garden", "entity": "camera.garden"}]
+
+Where there are several entities for one camera, a lower resolution one is easier on the TV. If
+Home Assistant shows a still but can't stream a camera, neither can Lintel.
+
+The first time you open one in a while, Home Assistant takes about ten seconds to start the video;
+Lintel shows the last still until then. Its **Preload camera stream** setting may shorten the wait.
+
+**By RTSP link**
+
+1. Find the camera's RTSP link (its app or manual will say; many need a separate camera account).
+2. On your phone: **Settings from phone > Cameras > Add a camera by its link**. Or answer the camera
+   questions in the setup script. Or in `config.json`:
+
+       "cameras": [{"name": "Front", "url": "rtsp://user:password@192.168.1.20:554/stream2", "hd": "rtsp://user:password@192.168.1.20:554/stream1"}]
+
+A password containing characters such as `:` or `/` must be percent-encoded. **A camera's user name or password
+can't contain `@`**, encoded or not: the video library gets such a link wrong, so Lintel won't connect to it.
+Change the password, or add the camera from Home Assistant.
+
+### Camera pictures from Home Assistant
+
+A camera added by link can also name its Home Assistant `entity`. Its tile is then a picture fetched
+from Home Assistant, which is far less work for the TV than opening the video. If Home Assistant
+can't supply one, the tile uses `url` as before. Full screen is live from the camera, and a pop-up
+shows the picture at once, then switches to live video.
 
 ## Settings from your phone
 
 Open **Settings from phone** in the Apps row and scan the code with a phone on the same Wi-Fi.
 
-- The TV serves the page only while that screen is open, for at most ten minutes.
+The first time, the page opens as a short **setup guide**: where you are, wallpaper, calendar, Home
+Assistant, your home, cameras and layout. Every step can be skipped, each is saved as you go, and
+**Run the setup guide** brings it back later. If you choose phone setup in the
+[setup script](#quick-setup), it only asks about updates, permissions
+and the screensaver.
+
+- The TV serves the page only while that screen is open, and closes it after ten minutes without a save.
 - Wallpaper photo categories are tick boxes, and you can add your own search words.
 - Once Home Assistant is connected, lights, plugs and switches are listed for you to tick. A device's
   own settings (camera privacy, recording, child locks) are left out.
@@ -496,12 +549,20 @@ music app to make room. It doesn't help while another app is on screen. It needs
 
 ## Camera pop-ups
 
-When a Home Assistant entity turns on (or an `event` entity fires), the named camera appears in the
-top corner for a while. **Back** closes it.
+When your doorbell is pressed, its camera appears in the top corner for a while. **Back** closes it.
+On your phone this is under **Doorbell pop-ups**, or in `config.json`:
 
 ```json
-"alerts": [{"entity": "binary_sensor.front_door_doorbell", "camera": "Front", "name": "Doorbell", "seconds": 20}]
+"alerts": [{"entity": "event.front_door_doorbell", "camera": "Front", "name": "Doorbell", "seconds": 30}]
 ```
+
+Use the doorbell's own `event` or `binary_sensor` entity. **Motion is off unless you ask for it:**
+tick **Also pop up for motion**, or add `"motion": "binary_sensor.front_door_person_detected"` (any
+motion or person sensor). A motion pop-up never replaces one already showing. `entity` can be
+anything that turns on, if you want a pop-up for something else.
+
+A camera [from Home Assistant](#cameras) shows still pictures for the first ten seconds or so, then
+live video, so give it 30 seconds or more.
 
 `camera` is a name from `cameras`. This needs `homeAssistant` with an address and token, the sensor
 (from whichever Home Assistant integration your doorbell or camera uses) and Lintel's Home button
@@ -558,6 +619,21 @@ really allows.
 | Notification access (optional) | Reads what is playing, for "Continue watching", "Now playing" and the music screen. It opts out of receiving notifications. |
 | `AUTO_START` (TCL only, optional) | Lets Lintel come back after its own updates, until the TV next restarts. |
 
+## Bug reports
+
+If something isn't working, the TV can tell us what happened without anyone needing adb:
+
+1. On the TV, choose **Settings from phone** and scan the code.
+2. Open **Report a problem** at the bottom of the page.
+3. Say what went wrong, choose **Copy report**, then paste it into a
+   [new issue](https://github.com/darksn0ww/lintel/issues/new).
+
+Nothing is sent by itself. The report has the TV model and Android version, which permissions are
+on, how many of each thing is set up, whether each connection last worked, why Android recently
+closed Lintel, where it last crashed, and a short log of changes. It leaves out names, addresses,
+links, keys and tokens, but read it before posting: issues are public. If Lintel won't open at all,
+there is no report to make, so describe what you see instead.
+
 ## Security
 
 Lintel is written with AI (Claude). It has had AI code reviews and has automated tests, but **no
@@ -566,7 +642,9 @@ trust.
 
 ### What leaves your TV
 
-There is no Lintel server, and no analytics, advertising or crash-reporting code. The app connects to:
+There is no Lintel server, and no analytics, advertising or telemetry. [Bug reports](#bug-reports)
+are never automatic: nothing goes anywhere unless you copy a report and post it yourself, and it
+contains no personal data. The app connects to:
 
 | Where | When | What it is told |
 | --- | --- | --- |
@@ -578,7 +656,7 @@ There is no Lintel server, and no analytics, advertising or crash-reporting code
 | tado, Google Nest | Only if you sign in to them | Your sign-in token and heating requests |
 | Links you or your apps provide | Home Assistant, cameras, calendars, your own wallpaper, album art | What that link and sign-in need |
 
-The setup scripts also use Open-Meteo to look up a town you type, and Google's download site if
+The setup scripts and the phone page also use Open-Meteo to look up a town you type, and Google's download site if
 `adb` is missing.
 
 ### The app and its updates
@@ -600,6 +678,8 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
 - Changing the Home Assistant address means typing the token again, so a saved token isn't sent
   somewhere new.
 - Lintel's own log lines contain no tokens, links or titles.
+- [Bug reports](#bug-reports) are made only when you ask, read by you first, and never sent by the
+  app. Error messages are left out of them, since those can quote links.
 
 ### Permissions and access
 
@@ -611,7 +691,7 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
 
 ### Settings from your phone
 
-- The TV runs this page only while its screen is open, for ten minutes at most.
+- The TV runs this page only while its screen is open, and closes it after ten minutes without a save.
 - It answers home-network addresses only.
 - Reading or saving settings needs a random one-off 128-bit code from the QR code. Twenty wrong
   codes lock it.
@@ -621,7 +701,8 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
 
 ### Smart home controls
 
-- Lights, switches, fans and toggles can only be switched if you added them to Lintel.
+- Lights, switches, fans and toggles can only be switched if you added them to Lintel. The one
+  exception is the dustbin-emptying switch belonging to a vacuum you added.
 - Changing the heating is off until you turn it on, and stays within the thermostat's range.
 - Entity names are checked before being used in a request to Home Assistant.
 
@@ -629,7 +710,7 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
 
 - **The phone page is plain HTTP.** Someone able to watch your network while you use it could read
   the code and anything you type.
-- Home Assistant over `http://` isn't encrypted, and neither is any camera video. Some of this you
+- Home Assistant over `http://` isn't encrypted, and neither is video from a camera added by link. Some of this you
   can change: see [encryption on your network](#encryption-on-your-network).
 - An accessibility service is a powerful permission: Android sends it every remote key press.
 - The PIN keeps people in the room out. It is not protection against anyone who can read the TV's
@@ -648,7 +729,8 @@ The setup scripts also use Open-Meteo to look up a town you type, and Google's d
 | Connection | Can it be encrypted? | How |
 | --- | --- | --- |
 | Home Assistant, including camera pictures taken from it | **Yes, today** | Give Lintel an `https://` address with a publicly trusted certificate, for example your own domain through a reverse proxy, or Home Assistant Cloud. A self-signed certificate won't work. |
-| Camera video | No | Lintel doesn't encrypt it, even from an `rtsps://` link, and UniFi Protect's usual link is switched to plain RTSP. |
+| Video from a camera added by link | No | Lintel doesn't encrypt it, even from an `rtsps://` link, and UniFi Protect's usual link is switched to plain RTSP. |
+| Video from a Home Assistant camera | **Yes, today** | It follows your Home Assistant address, so it is encrypted if that is `https`. |
 | Settings from your phone | No | Only use it on a network you trust. |
 
 ### Reporting a problem

@@ -51,6 +51,7 @@ object AutoUpdate {
                 null
             }
         } catch (e: IOException) {
+            Diag.failed("Update", e)
             "Couldn't download or install it. Check the connection and try again."
         } finally {
             apk.delete()
@@ -85,6 +86,7 @@ object AutoUpdate {
         }
         if (!ctx.packageManager.canRequestPackageInstalls()) {
             Log.i(TAG, "$version is out, but installing isn't allowed on this TV")
+            Diag.record("Update", "not allowed to install")
             return
         }
         // One attempt per version per day, so a refused update isn't downloaded over and over.
@@ -102,6 +104,7 @@ object AutoUpdate {
             if (problem != null) {
                 tried.writeText(version)
                 Log.w(TAG, "Not installing $version: $problem")
+                Diag.record("Update", "downloaded file refused")
             } else if (stillIdle()) {
                 // Counted as an attempt only now: being woken mid-download doesn't use one up.
                 tried.writeText(version)
@@ -111,6 +114,7 @@ object AutoUpdate {
             }
         } catch (e: IOException) {
             Log.w(TAG, "Update to $version failed: ${e.message}")
+            Diag.failed("Update", e)
         } finally {
             apk.delete()
         }
@@ -203,6 +207,7 @@ object AutoUpdate {
                     Log.w(TAG, "Android wanted confirmation, so nothing was installed")
                 } else {
                     Log.i(TAG, "Install status $status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()}")
+                    Diag.record("Update", "Android refused it, status $status")
                 }
             }
         }

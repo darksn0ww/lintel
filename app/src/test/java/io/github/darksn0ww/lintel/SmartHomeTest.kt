@@ -33,6 +33,36 @@ class SmartHomeTest {
         assertEquals(ShownMap(up, "Upstairs"), show("Upstairs", "image.gone", docked = true))
     }
 
+    private fun entity(id: String, state: String) =
+        200 to """{"entity_id":"$id","state":"$state","attributes":{},"last_updated":"2026-01-01T10:00:00+00:00"}"""
+
+    private fun home(url: String) = SmartHome(HaConfig(url, "good", "", "", "", "", "", "vacuum.robot", "", emptyList(), emptyList(), "", emptyList()))
+
+    @Test fun aDockThatEmptiesOffersIt() {
+        HeatingTest.FakeHa(
+            mapOf(
+                "vacuum.robot" to entity("vacuum.robot", "docked"),
+                "switch.robot_dock_dust_emptying" to entity("switch.robot_dock_dust_emptying", "off"),
+                "/api/services/switch/turn_on" to (200 to "[]"),
+            ),
+        ).use { ha ->
+            val home = home(ha.url)
+            assertEquals(false, home.read().emptying)
+            assertNull(home.emptyBin(start = true))
+            assertEquals(1, ha.posts.size)
+            assertEquals("/api/services/switch/turn_on", ha.posts[0])
+            assertEquals("switch.robot_dock_dust_emptying", emptySwitch("vacuum.robot"))
+        }
+    }
+
+    @Test fun aDockThatCannotEmptyHasNoButtonAndNoComplaint() {
+        HeatingTest.FakeHa(mapOf("vacuum.robot" to entity("vacuum.robot", "docked"))).use { ha ->
+            val state = home(ha.url).read()
+            assertNull(state.emptying)
+            assertNull(state.problem)
+        }
+    }
+
     @Test fun floorIsUnknownWithoutTheFloorList() {
         assertNull(mapToShow(maps, "Upstairs", emptyList(), down.id, true).floor)
     }

@@ -133,6 +133,7 @@ class HomeOverrideService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        Diag.record("Home button", "service stopped")
         TestAlertReceiver.show = null
         alerts.stop()
         popup.dismiss()
@@ -145,6 +146,7 @@ class HomeOverrideService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        Diag.record("Home button", "service started")
         ContextCompat.registerReceiver(
             this, dreamEnded,
             IntentFilter(Intent.ACTION_DREAMING_STOPPED).apply { addAction(Intent.ACTION_DREAMING_STARTED) },

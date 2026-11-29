@@ -25,16 +25,44 @@
   .explain { margin: -2px 0 8px 32px; }
   #save { position: fixed; left: 16px; right: 16px; bottom: 16px; background: #0a84ff; font-weight: 600; padding: 15px; }
   #note { margin: 0 0 12px; color: #ff9f0a; }
+  #steps { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; gap: 8px; }
+  #steps[hidden], #save[hidden] { display: none; }
+  #steps button { padding: 15px; }
+  #next { flex: 1; background: #0a84ff; font-weight: 600; }
+  .found { display: block; width: 100%; text-align: left; margin-top: 8px; }
   .hint { font-size: 13px; color: #8e8e93; }
+  textarea { box-sizing: border-box; width: 100%; padding: 11px; border: 0; border-radius: 10px; background: #2c2c2e; color: #fff; font: 16px/1.4 inherit; }
+  #report { font: 12px/1.4 ui-monospace, monospace; }
+  a { color: #0a84ff; }
 </style>
 </head>
 <body>
 <h1>Lintel settings</h1>
 <p class="hint">Your phone talks to the TV directly over your own Wi-Fi, without encryption. Only do this on a network you trust.</p>
 <p id="note">Loading…</p>
+<div id="about" hidden><h2 id="step"></h2><p id="why" class="hint"></p></div>
+<button type="button" id="guide" class="add" hidden style="margin: 0 0 12px">Run the setup guide</button>
 <form id="form" hidden autocomplete="off"></form>
+<details id="problem">
+  <summary>Report a problem</summary>
+  <div>
+    <p class="hint">Nothing is sent by itself. This makes a report about the TV and Lintel for you to read, copy and post. It leaves out names, addresses, links, passwords and tokens, but read it before you share it: anything posted on GitHub is public.</p>
+    <label for="happened">What went wrong, and what were you doing?</label>
+    <textarea id="happened" rows="4"></textarea>
+    <label for="report">Report from the TV</label>
+    <textarea id="report" rows="12" readonly>Open to load…</textarea>
+    <button type="button" class="add" id="copy" disabled>Copy report</button>
+    <p id="copied" class="hint" role="status"></p>
+    <p><a href="https://github.com/darksn0ww/lintel/issues/new" target="_blank" rel="noopener noreferrer">Open a new issue on GitHub</a> (needs a free account), then paste.</p>
+  </div>
+</details>
 <datalist id="entities"></datalist>
 <button id="save" hidden>Save to TV</button>
+<div id="steps" hidden>
+  <button type="button" id="back">Back</button>
+  <button type="button" id="skip">Skip</button>
+  <button type="button" id="next">Next</button>
+</div>
 <script>
 "use strict";
 const token = location.hash.slice(1);
@@ -49,7 +77,9 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 function section(title, ...children) {
-  form.append(el("details", {}, el("summary", { textContent: title }), el("div", {}, ...children)));
+  const box = el("details", {}, el("summary", { textContent: title }), el("div", {}, ...children));
+  box.dataset.title = title;
+  form.append(box);
 }
 function field(label, value = "", props = {}) {
   const input = el("input", { value: value ?? "", autocapitalize: "off", spellcheck: false, ...props });
@@ -157,7 +187,28 @@ function build(c, found) {
   const lat = field("Latitude", c.latitude, { inputMode: "decimal" }), lon = field("Longitude", c.longitude, { inputMode: "decimal" });
   const twelve = check("Use a 12-hour clock", c.twelveHourClock);
   section("Clock", twelve.node);
-  section("Weather", place.node, auto.node, lat.node, lon.node);
+  const town = field("Find your town", "", { type: "search" });
+  const results = el("div");
+  const find = el("button", { type: "button", className: "add", textContent: "Search" });
+  find.onclick = () => {
+    results.replaceChildren(el("p", { className: "hint", textContent: "Searching…" }));
+    api("/places", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: town.input.value }) })
+      .then(towns => {
+        results.replaceChildren(...(towns.length ? towns.map(t => {
+          const pick = el("button", { type: "button", className: "found", textContent: t.name + (t.region ? ", " + t.region : "") });
+          pick.onclick = () => {
+            place.input.value = t.name; lat.input.value = t.latitude; lon.input.value = t.longitude; auto.input.checked = false;
+            results.replaceChildren(el("p", { className: "hint", textContent: "Weather for " + t.name + "." }));
+          };
+          return pick;
+        }) : [el("p", { className: "hint", textContent: "Nothing found. Try a nearby town." })]));
+      })
+      .catch(() => results.replaceChildren(el("p", { className: "hint", textContent: "The TV couldn't search just now." })));
+  };
+  town.input.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); find.onclick(); } };
+  section("Weather", town.node, find, results, place.node, auto.node,
+    el("p", { className: "hint", textContent: "Automatic sends the TV's internet address to geojs.io. With neither, the weather is London's." }),
+    lat.node, lon.node);
 
   const unsplash = field("Unsplash access key", "", { type: "password", placeholder: c.unsplashSaved ? "Saved. Leave blank to keep it" : "" });
   const minutes = field("Minutes between wallpapers", c.wallpaperMinutes ?? 10, { inputMode: "numeric" });
@@ -179,15 +230,39 @@ function build(c, found) {
   }, "Add a calendar");
   section("Calendars", ...calendars.nodes);
 
-  const cameras = list(c.cameras, item => {
+  // Two ways to add a camera: pick one Home Assistant has, or give its own RTSP link.
+  const haCameras = found.filter(e => e.id.startsWith("camera."));
+  const picked = list(c.cameras.filter(x => x.from !== undefined && !x.hasUrl), item => {
+    const choose = el("select", {}, el("option", { value: "", textContent: "Choose a camera…" }),
+      ...haCameras.map(e => el("option", { value: e.id, textContent: (e.name || e.id) + " (" + e.id + ")" })));
+    if (item.entity && !haCameras.some(e => e.id === item.entity)) choose.append(el("option", { value: item.entity, textContent: item.entity }));
+    choose.value = item.entity || "";
+    const name = field("Name on the TV", item.name);
+    // The name Home Assistant uses, less what it adds about the stream.
+    choose.onchange = () => {
+      const e = haCameras.find(x => x.id === choose.value);
+      if (e && !name.input.value) name.input.value = (e.name || "").replace(/ (high|medium|low) resolution channel.*$/i, "");
+    };
+    return { nodes: [el("label", { textContent: "Home Assistant camera" }), choose, name.node],
+      read: () => ({ from: item.from ?? -1, name: name.input.value, entity: choose.value }) };
+  }, "Add a camera from Home Assistant");
+  const linked = list(c.cameras.filter(x => x.hasUrl), item => {
     const name = field("Name", item.name);
     const url = field("Small picture link (rtsp://…)", "", { placeholder: item.host ? "Saved (" + item.host + "). Blank keeps it" : "rtsp://user:password@address:554/stream2" });
     const hd = field("Full screen link (optional)", "", { placeholder: item.hasHd ? "Saved. Blank keeps it" : "" });
     const id = entity("Home Assistant camera, for thumbnails (optional)", item.entity);
     return { nodes: [name.node, url.node, hd.node, id.node],
       read: () => ({ from: item.from ?? -1, name: name.input.value, url: url.input.value, hd: hd.input.value, entity: id.input.value }) };
-  }, "Add a camera");
-  section("Cameras", ...cameras.nodes);
+  }, "Add a camera by its link");
+  // Kept in the order they were saved in; new ones go after.
+  const cameras = { read: () => [...picked.read(), ...linked.read()]
+    .sort((a, b) => (a.from < 0 ? Infinity : a.from) - (b.from < 0 ? Infinity : b.from)) };
+  section("Cameras",
+    el("p", { className: "hint", textContent: "From Home Assistant: no links or passwords on the TV, with live video a few seconds behind." }),
+    ...(haCameras.length ? [] : [el("p", { className: "hint", textContent: "To pick from a list, save the Home Assistant address and token first, then scan the code again." })]),
+    ...picked.nodes,
+    el("p", { className: "hint", textContent: "By link: any camera that gives an RTSP link. Quicker, and works without Home Assistant." }),
+    ...linked.nodes);
 
   const url = field("Address", ha.url, { type: "url", placeholder: "http://192.168.1.10:8123" });
   const secret = field("Long-lived access token", "", { type: "password", placeholder: ha.tokenSaved ? "Saved. Leave blank to keep it" : "" });
@@ -210,12 +285,19 @@ function build(c, found) {
   section("Lights and plugs", ...(found.length ? [] : [unlisted]), ...devices.nodes);
 
   const alerts = list(c.alerts, item => {
-    const id = entity("When this turns on", item.entity), camera = field("Show this camera (its name)", item.camera),
-      title = field("Title", item.name), seconds = field("Seconds on screen", item.seconds ?? 20, { inputMode: "numeric" });
-    return { nodes: [id.node, camera.node, title.node, seconds.node],
-      read: () => ({ entity: id.input.value.trim(), camera: camera.input.value.trim(), name: title.input.value.trim(), seconds: Number(seconds.input.value) || 20 }) };
-  }, "Add a pop-up");
-  section("Doorbell and motion pop-ups", ...alerts.nodes);
+    const id = entity("Doorbell (for example event.front_door_doorbell)", item.entity), camera = field("Show this camera (its name)", item.camera),
+      title = field("Title", item.entity === undefined ? "Doorbell" : item.name), seconds = field("Seconds on screen", item.seconds ?? 30, { inputMode: "numeric" });
+    const also = check("Also pop up for motion", !!item.motion);
+    const motion = entity("Motion or person sensor", item.motion);
+    motion.node.hidden = !item.motion;
+    also.input.onchange = () => { motion.node.hidden = !also.input.checked; };
+    return { nodes: [id.node, camera.node, title.node, seconds.node, also.node, motion.node],
+      read: () => ({ entity: id.input.value.trim(), camera: camera.input.value.trim(), name: title.input.value.trim(),
+        seconds: Number(seconds.input.value) || 30, motion: also.input.checked ? motion.input.value.trim() : "" }) };
+  }, "Add a doorbell pop-up");
+  section("Doorbell pop-ups",
+    el("p", { className: "hint", textContent: "The camera appears over what you're watching when the doorbell is pressed. Motion is off unless you add it." }),
+    ...alerts.nodes);
 
   const widgets = order(["clock", "weather", "heating", "calendar"], c.layout.widgets,
     { clock: "Clock", weather: "Weather", heating: "Heating", calendar: "Calendar" });
@@ -268,20 +350,121 @@ function build(c, found) {
   };
 }
 
+// Kept apart from the settings form, so it still works when the settings won't load.
+const problem = document.getElementById("problem"), report = document.getElementById("report"),
+  happened = document.getElementById("happened"), copy = document.getElementById("copy"), copied = document.getElementById("copied");
+problem.ontoggle = () => {
+  if (!problem.open) return;
+  fetch("/diagnostics", { headers: { "X-Token": token } })
+    .then(async r => { const body = await r.text(); if (!r.ok) throw new Error(body); report.value = body; copy.disabled = false; })
+    .catch(e => { report.value = e.message || "Couldn't reach the TV"; });
+};
+// The clipboard API needs https, which a TV on your own network can't offer, so copy the old way.
+copy.onclick = () => {
+  const box = document.createElement("textarea");
+  box.value = "What happened:\n" + (happened.value.trim() || "(not said)") + "\n\n```\n" + report.value + "\n```\n";
+  document.body.append(box);
+  box.select();
+  box.setSelectionRange(0, box.value.length);
+  const done = document.execCommand("copy");
+  box.remove();
+  copied.textContent = done ? "Copied. Paste it into a new issue." : "Couldn't copy. Press and hold in the report box to copy it.";
+};
+
+// ---------- The setup guide: the same settings, a few at a time ----------
+const STEPS = [
+  ["Where you are", "For the clock and weather.", ["Clock", "Weather"]],
+  ["Wallpaper", "Photos need a free Unsplash key. Without one the background is plain.", ["Wallpaper"]],
+  ["Calendar", "Add calendar links for your events, or skip for a month view.", ["Calendars"]],
+  ["Home Assistant", "Optional. It adds your heating, vacuum, lights and cameras. Make a user for the TV with Administrator off, then a token under Security > Long-lived access tokens.", ["Home Assistant"]],
+  ["Your home", "Choose what the TV may show and switch. Leave blank anything you don't have.", ["Heating", "Vacuum", "Lights and plugs"], true],
+  ["Cameras", "From Home Assistant, or any camera's RTSP link. Skip if you have none.", ["Cameras"]],
+  ["Layout", "Everything is shown to start with. Parts with nothing set up stay hidden.", ["Layout"]],
+];
+const about = document.getElementById("about"), stepName = document.getElementById("step"), why = document.getElementById("why"),
+  steps = document.getElementById("steps"), back = document.getElementById("back"), skip = document.getElementById("skip"),
+  next = document.getElementById("next"), guide = document.getElementById("guide"), datalist = document.getElementById("entities");
+let read, current, entities, at = null; // at: the step showing, or null for all settings
+
+// Nothing set up yet, and the guide neither finished nor dismissed.
+const fresh = c => !c.setupDone && !c.place && c.latitude === undefined && c.location !== "auto" &&
+  !c.homeAssistant.url && !c.cameras.length && !c.calendars.length && !c.unsplashSaved;
+const shownSteps = () => STEPS.filter(s => !s[3] || current.homeAssistant.url);
+
 // The list from Home Assistant is a help, not a requirement: without it the page still works.
-Promise.all([api("/config"), api("/entities").catch(() => [])]).then(([config, found]) => {
-  document.getElementById("entities").append(...found.map(e => el("option", { value: e.id, label: e.name })));
-  const read = build(config, found);
+function load() {
+  return Promise.all([api("/config"), api("/entities").catch(() => [])]).then(([config, found]) => {
+    current = config; entities = found;
+    datalist.replaceChildren(...found.map(e => el("option", { value: e.id, label: e.name })));
+    form.replaceChildren();
+    read = build(config, found);
+  });
+}
+function show() {
+  const list = shownSteps(), step = at === null ? null : list[at];
+  [...form.children].forEach(box => {
+    box.hidden = !!step && !step[2].includes(box.dataset.title);
+    if (step) box.open = !box.hidden;
+  });
+  form.hidden = false;
+  save.hidden = !!step;
+  guide.hidden = !!step;
+  about.hidden = steps.hidden = !step;
+  if (!step) return;
+  stepName.textContent = step[0] + " (" + (at + 1) + " of " + list.length + ")";
+  why.textContent = step[1];
+  back.hidden = at === 0;
+  next.textContent = at === list.length - 1 ? "Finish" : "Next";
+}
+const send = edit => api("/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edit) });
+function busy(yes) { [back, skip, next, save].forEach(b => { b.disabled = yes; }); }
+function failed(e) { note.textContent = e.message || "Couldn't reach the TV"; busy(false); scrollTo(0, 0); }
+
+// Moves to another step, first reading the settings afresh so nothing half typed is carried along.
+function go(to, loaded) {
+  busy(true);
+  return (loaded ? Promise.resolve() : load()).then(() => {
+    if (to >= shownSteps().length) return finish();
+    at = to; note.textContent = ""; busy(false); show(); scrollTo(0, 0);
+  }).catch(failed);
+}
+function finish() {
+  return send({ setupDone: true }).then(() => {
+    at = null;
+    form.hidden = save.hidden = steps.hidden = about.hidden = guide.hidden = true;
+    note.textContent = "All done. Press Back on the TV. Hold OK on an app there to arrange your favourites.";
+    scrollTo(0, 0);
+  }).catch(failed);
+}
+next.onclick = () => {
+  const step = shownSteps()[at], from = at;
+  busy(true);
+  send(read()).then(load).then(() => {
+    if (step[0] === "Home Assistant" && current.homeAssistant.url && !entities.length) {
+      busy(false); show();
+      note.textContent = "Saved, but nothing came back from Home Assistant. Check the address and token, or choose Skip.";
+      scrollTo(0, 0);
+      return;
+    }
+    return go(from + 1, true);
+  }).catch(failed);
+};
+skip.onclick = () => go(at + 1);
+back.onclick = () => go(at - 1);
+guide.onclick = () => { go(0); };
+save.onclick = () => {
+  busy(true);
+  send({ ...read(), setupDone: true })
+    .then(() => { note.textContent = "Saved. Press Back on the TV to see it."; form.hidden = save.hidden = guide.hidden = true; })
+    .catch(failed)
+    .finally(() => scrollTo(0, 0));
+};
+form.onsubmit = e => e.preventDefault();
+
+load().then(() => {
   note.textContent = "";
-  form.hidden = save.hidden = false;
-  form.onsubmit = e => e.preventDefault();
-  save.onclick = () => {
-    save.disabled = true;
-    api("/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(read()) })
-      .then(() => { note.textContent = "Saved. Press Back on the TV to see it."; form.hidden = save.hidden = true; })
-      .catch(e => { note.textContent = e.message; save.disabled = false; })
-      .finally(() => scrollTo(0, 0));
-  };
+  at = fresh(current) ? 0 : null;
+  show();
 }).catch(e => { note.textContent = e.message || "Couldn't reach the TV"; });
 </script>
 </body>

@@ -24,11 +24,15 @@ import kotlin.math.roundToInt
 
 /** [url] is the low-quality stream used for tiles; [hd] (optional) is used full screen. */
 data class Camera(
-    val name: String, val url: String, val hd: String = "",
+    val name: String, val url: String = "", val hd: String = "",
     val entity: String = "", // optional Home Assistant `camera` entity, for quick still pictures
 ) {
+    /** A link the video library would get wrong, see [atInPassword]. It is never connected to. */
+    val unplayable: Boolean get() = atInPassword(url)
+    /** With no link of its own (or none that can be used), pictures and video come from Home Assistant. */
+    val fromHomeAssistant: Boolean get() = url.isBlank() || (unplayable && entity.isNotBlank())
     val streamUrl: String get() = plain(url)
-    val hdStreamUrl: String get() = plain(hd.ifBlank { url })
+    val hdStreamUrl: String get() = plain(hd.takeIf { it.isNotBlank() && !atInPassword(it) } ?: url)
 
     /**
      * UniFi Protect gives rtsps://host:7441/<id>?enableSrtp; Media3 needs its plain RTSP alias on 7447.
@@ -39,6 +43,17 @@ data class Camera(
         val protect = u.scheme.equals("rtsps", true) && u.port == 7441 && u.query.orEmpty().contains("enableSrtp")
         return if (protect) "rtsp://${u.host}:7447${u.rawPath}" else link
     }
+}
+
+/**
+ * Whether [link] has an `@` in its user name or password. The video library (Media3 1.4) splits such
+ * a link in the wrong place and looks up part of the password as if it were the camera's address.
+ */
+fun atInPassword(link: String): Boolean {
+    val authority = link.substringAfter("://", "").takeWhile { it != '/' && it != '?' && it != '#' }
+    if ('@' !in authority) return false
+    val login = authority.substringBeforeLast('@')
+    return '@' in login || login.contains("%40")
 }
 
 data class Config(
@@ -95,6 +110,7 @@ data class Config(
                 }
             // Heating now comes from Home Assistant: don't keep an unused tado sign-in around.
             if (!config.homeAssistant?.climate.isNullOrBlank()) File(ctx.filesDir, "tado.json").delete()
+            if (problem.isNotEmpty()) Diag.record("Settings", "could not be read") else Diag.ok("Settings")
             return config.copy(problem = problem)
         }
 
@@ -126,7 +142,14 @@ data class Config(
             longitude = j.optDouble("longitude", -0.12),
             calendars = j.optJSONArray("calendars").strings(),
             cameras = j.optJSONArray("cameras")?.let { a ->
-                (0 until a.length()).map { val o = a.getJSONObject(it); Camera(o.getString("name"), o.getString("url"), o.optString("hd"), o.optString("entity")) }
+                (0 until a.length()).mapNotNull {
+                    val o = a.getJSONObject(it)
+                    // Neither written at all is a mistake worth reporting; an empty one is just skipped,
+                    // as 1.0.0 accepted those and rejecting the file would lose every setting.
+                    require(o.has("url") || o.optString("entity").isNotBlank()) { "a camera needs a link or a Home Assistant camera" }
+                    Camera(o.getString("name"), o.optString("url"), o.optString("hd"), o.optString("entity"))
+                        .takeIf { c -> c.url.isNotBlank() || c.entity.isNotBlank() }
+                }
             }.orEmpty(),
             snapshotSeconds = j.optInt("snapshotSeconds", 15).coerceAtLeast(5),
             nest = j.optJSONObject("nest")?.let { n ->
@@ -161,7 +184,10 @@ data class Config(
             alerts = j.optJSONArray("alerts")?.let { a ->
                 (0 until a.length()).mapNotNull { i ->
                     val o = a.getJSONObject(i)
-                    Alert(o.optString("entity"), o.optString("camera"), o.optString("name"), o.optInt("seconds", 20).coerceIn(5, 120))
+                    Alert(
+                        o.optString("entity"), o.optString("camera"), o.optString("name"),
+                        o.optInt("seconds", 20).coerceIn(5, 120), o.optString("motion"),
+                    )
                         .takeIf { it.entity.isNotBlank() && it.camera.isNotBlank() }
                 }
             }.orEmpty(),
@@ -185,10 +211,25 @@ object Net {
 
     fun get(url: String, headers: Map<String, String> = emptyMap()): String {
         val req = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
-        client.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            return r.body!!.string()
+        // Only the app's own services are noted here; calendars are noted where they are read.
+        val service = serviceFor(url)
+        try {
+            client.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                return r.body!!.string().also { service?.let(Diag::ok) }
+            }
+        } catch (e: Exception) {
+            service?.let { Diag.failed(it, e) }
+            throw e
         }
+    }
+
+    private fun serviceFor(url: String): String? = when {
+        url.startsWith("https://api.open-meteo.com/") -> "Weather"
+        url.startsWith("https://get.geojs.io/") -> "Automatic location"
+        url.startsWith("https://api.unsplash.com/") -> "Wallpaper photos"
+        url.startsWith("https://api.tvmaze.com/") || url.startsWith("https://en.wikipedia.org/") -> "Web artwork"
+        else -> null
     }
 }
 

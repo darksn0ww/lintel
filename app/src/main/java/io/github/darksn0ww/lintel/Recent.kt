@@ -15,6 +15,7 @@ import android.service.notification.NotificationListenerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 data class Recent(
@@ -29,6 +30,13 @@ data class Recent(
     val progress: Float get() = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 }
 
+/** The picture to keep: what the app offers now, unless that is nothing usable and [saved] is. */
+fun newerArt(saved: String, offered: String): String = when {
+    offered.isEmpty() -> saved
+    Artwork.missing(offered) && !Artwork.missing(saved) -> saved
+    else -> offered
+}
+
 /** "Recently played on this device", kept only in the app's private storage. */
 object RecentStore {
     val items = MutableStateFlow<List<Recent>>(emptyList())
@@ -41,6 +49,7 @@ object RecentStore {
     private const val MAX_ITEMS = 12
 
     private fun file(ctx: Context) = File(ctx.filesDir, "recent.json")
+    private val lastArt = HashMap<String, Pair<Int, String>>()
     private fun artDir(ctx: Context) = File(ctx.filesDir, "art").apply { mkdirs() }
 
     @Synchronized
@@ -119,7 +128,9 @@ object RecentStore {
             return
         }
         val previous = items.value.firstOrNull { it.id == id }
-        val art = previous?.art?.takeIf { it.isNotEmpty() } ?: artFor(ctx, id, md)
+        // Not just the first picture: an app can announce a new video while still offering the last
+        // one's picture, and send the right one a moment later.
+        val art = newerArt(previous?.art.orEmpty(), artFor(ctx, id, md))
         val entry = Recent(pkg, title, subtitle, art, position, duration)
         save(ctx, (listOf(entry) + others).take(MAX_ITEMS))
     }
@@ -130,10 +141,18 @@ object RecentStore {
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         if (bmp != null) {
             return runCatching {
+                // Apps report often. A tiny copy is enough to tell that nothing has changed.
+                val tiny = Bitmap.createScaledBitmap(bmp, 16, 16, true)
+                val pixels = IntArray(256).also { tiny.getPixels(it, 0, 16, 0, 0, 16, 16) }
+                val seen = pixels.contentHashCode() * 31 + bmp.width * 7 + bmp.height
+                lastArt[id]?.let { (was, path) -> if (was == seen && File(path).exists()) return@runCatching path }
                 val scale = minOf(1f, 480f / bmp.width)
                 val small = Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
-                val f = File(artDir(ctx), "${id.hashCode()}.jpg")
-                f.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                val jpeg = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+                // Named after the picture too, so that a changed one is seen to have changed.
+                val f = File(artDir(ctx), "${id.hashCode()}-${jpeg.contentHashCode()}.jpg")
+                if (!f.exists()) f.writeBytes(jpeg)
+                lastArt[id] = seen to f.path
                 f.path
             }.getOrDefault("")
         }

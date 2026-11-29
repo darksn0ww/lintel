@@ -66,7 +66,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -147,8 +150,21 @@ private fun Modifier.videoShape(aspect: Float) =
     if (aspect < 16f / 9f) fillMaxHeight().aspectRatio(aspect, matchHeightConstraintsFirst = true)
     else fillMaxWidth().aspectRatio(aspect)
 
-private fun rtspSource(url: String) =
-    RtspMediaSource.Factory().setForceUseRtpTcp(true).createMediaSource(MediaItem.fromUri(url))
+/** A camera's own RTSP link, or Home Assistant's HLS stream (always http or https). */
+fun videoSource(link: String): MediaSource =
+    if (link.startsWith("http", ignoreCase = true)) {
+        HlsMediaSource.Factory(DefaultHttpDataSource.Factory()).createMediaSource(MediaItem.fromUri(link))
+    } else {
+        RtspMediaSource.Factory().setForceUseRtpTcp(true).createMediaSource(MediaItem.fromUri(link))
+    }
+
+/** Where to play [cam] from now; null if Home Assistant won't say. Blocking. */
+fun videoLink(cam: Camera, fullSize: Boolean, home: HomeAssistant?): String? =
+    if (!cam.fromHomeAssistant) {
+        if (cam.unplayable) null else if (fullSize) cam.hdStreamUrl else cam.streamUrl
+    } else {
+        runCatching { home!!.liveStream(cam.entity) }.getOrNull()
+    }
 
 private fun mutedPlayer(ctx: Context) = ExoPlayer.Builder(ctx).build().apply {
     volume = 0f
@@ -191,8 +207,17 @@ fun rememberCameraFeeds(cams: List<Camera>, everySeconds: Int, paused: Boolean, 
                     f.visible && now - f.shotAt >= if (f.hasFrame) everySeconds * 1000L else 2_000L
                 } ?: continue
                 if (!stillFrom(home, cams[i], feeds[i])) {
-                    feeds[i].still = null // fall back to the camera itself
-                    grabFrame(cams[i], feeds[i])
+                    if (cams[i].fromHomeAssistant) {
+                        // No link to fall back on: keep the last picture and try again.
+                        feeds[i].shotAt = SystemClock.elapsedRealtime()
+                        Diag.record("Camera ${i + 1}", "failed: no picture from Home Assistant")
+                    } else if (cams[i].unplayable) {
+                        feeds[i].shotAt = SystemClock.elapsedRealtime()
+                        Diag.record("Camera ${i + 1}", "failed: link not supported")
+                    } else {
+                        feeds[i].still = null // fall back to the camera itself
+                        grabFrame(cams[i], feeds[i], "Camera ${i + 1}")
+                    }
                 }
             }
         }
@@ -217,19 +242,25 @@ fun snapshotOf(home: HomeAssistant, entity: String): Bitmap? = runCatching {
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
 }.getOrNull()
 
-private suspend fun grabFrame(cam: Camera, feed: CameraFeed) {
+private suspend fun grabFrame(cam: Camera, feed: CameraFeed, area: String) {
     val result = CompletableDeferred<Boolean>()
     val player = feed.player // renewed if the dashboard goes off screen part-way through
     val listener = object : Player.Listener {
         override fun onRenderedFirstFrame() { result.complete(true) }
         override fun onVideoSizeChanged(videoSize: VideoSize) { videoSize.aspect()?.let { feed.aspect = it } }
-        override fun onPlayerError(error: PlaybackException) { result.complete(false) }
+        override fun onPlayerError(error: PlaybackException) {
+            Diag.record(area, "failed: ${error.errorCodeName}")
+            result.complete(false)
+        }
     }
     player.addListener(listener)
     try {
-        player.setMediaSource(rtspSource(cam.streamUrl))
+        player.setMediaSource(videoSource(cam.streamUrl))
         player.prepare()
-        if (withTimeoutOrNull(8_000) { result.await() } == true) {
+        val shown = withTimeoutOrNull(8_000) { result.await() }
+        if (shown == null) Diag.record(area, "failed: no picture within 8 seconds")
+        if (shown == true) {
+            Diag.ok(area)
             delay(300)
             feed.hasFrame = true
         }
@@ -244,27 +275,31 @@ private suspend fun grabFrame(cam: Camera, feed: CameraFeed) {
 }
 
 @Composable
-fun LiveVideo(url: String, modifier: Modifier) {
+fun LiveVideo(cam: Camera, ha: HaConfig?, still: ImageBitmap?, modifier: Modifier) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val player = remember { mutedPlayer(ctx) }
     var errors by remember { mutableIntStateOf(0) }
     var aspect by remember { mutableStateOf(16f / 9f) }
-    DisposableEffect(player, owner, url) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var showing by remember { mutableStateOf(false) }
+    DisposableEffect(player, owner) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) { videoSize.aspect()?.let { aspect = it } }
-            override fun onPlayerError(error: PlaybackException) { errors++ }
+            override fun onRenderedFirstFrame() { showing = true }
+            override fun onPlayerError(error: PlaybackException) {
+                Diag.record("Full screen camera", "failed: ${error.errorCodeName}")
+                errors++
+            }
         }
         val obs = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_START -> { player.prepare(); player.play() }
-                Lifecycle.Event.ON_STOP -> player.stop()
-                else -> {}
+            // Starting again is the effect below's job, so nothing begins while off screen.
+            if (e == Lifecycle.Event.ON_STOP) {
+                player.stop()
+                showing = false // so the still shows again while it restarts
             }
         }
         player.addListener(listener)
-        player.setMediaSource(rtspSource(url))
-        player.prepare()
         owner.lifecycle.addObserver(obs)
         onDispose {
             owner.lifecycle.removeObserver(obs)
@@ -273,19 +308,49 @@ fun LiveVideo(url: String, modifier: Modifier) {
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
+    // Asked for again after an error: Home Assistant's address runs out.
+    // Cancelled when the screen goes, so a slow reply can't start video behind another app.
+    val unusable = cam.unplayable && !cam.fromHomeAssistant
+    LaunchedEffect(attempt, owner) {
+        if (unusable) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val home = ha?.takeIf { it.connected }?.let { HomeAssistant(it.url, it.token) }
+            val link = withContext(Dispatchers.IO) { videoLink(cam, fullSize = true, home) }
+            if (link == null) {
+                Diag.record("Full screen camera", "failed: no live video from Home Assistant")
+                delay(5_000)
+                attempt++
+            } else {
+                player.setMediaSource(videoSource(link))
+                player.prepare()
+            }
+        }
+    }
     LaunchedEffect(errors) {
-        if (errors > 0) { delay(3_000); player.prepare() }
+        if (errors > 0) { delay(3_000); attempt++ }
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { c -> SurfaceView(c).also { player.setVideoSurfaceView(it) } },
             modifier = Modifier.videoShape(aspect),
         )
+        // Home Assistant can take ten seconds to start a stream: show the last picture meanwhile.
+        if (unusable) {
+            Txt("This camera's link has an @ in its user name or password, which Lintel can't use.", 16.sp, shadow = false)
+        } else if (!showing) {
+            still?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            Txt(
+                "Connecting…", 16.sp,
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                shadow = false,
+            )
+        }
     }
 }
 
 @Composable
-fun FullCamera(cams: List<Camera>, index: Int, onChange: (Int) -> Unit, onClose: () -> Unit) {
+fun FullCamera(cams: List<Camera>, index: Int, ha: HaConfig?, still: ImageBitmap?, onChange: (Int) -> Unit, onClose: () -> Unit) {
     val fr = remember { FocusRequester() }
     BackHandler { onClose() }
     Box(
@@ -304,7 +369,7 @@ fun FullCamera(cams: List<Camera>, index: Int, onChange: (Int) -> Unit, onClose:
             }
             .focusable(),
     ) {
-        key(index) { LiveVideo(cams[index].hdStreamUrl, Modifier.fillMaxSize()) }
+        key(index) { LiveVideo(cams[index], ha, still, Modifier.fillMaxSize()) }
         Txt(cams[index].name, 24.sp, FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopStart).padding(40.dp))
         if (cams.size > 1) {
             Txt(

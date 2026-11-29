@@ -114,7 +114,7 @@ class PhoneSetupTest {
             assertFalse(call("GET", "/config").second.contains("SECRET"))
             assertEquals(200, call("POST", "/config", """{"place":"Home"}""").first)
             assertEquals("Home", stored.getString("place"))
-            assertTrue(server.saved)
+            assertEquals(1, server.saves)
             assertEquals(413, call("POST", "/config", "x".repeat(70_000)).first)
         } finally {
             server.close()

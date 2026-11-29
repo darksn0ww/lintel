@@ -473,6 +473,11 @@ home_assistant() {
       esac
     fi
   fi
+  list=$(pick "Cameras to show from Home Assistant (you can add RTSP links after)" "$(of camera)" several)
+  for d in $list; do
+    v=$(ask "  Name for $d" "$(echo "${d#*.}" | sed 's/_[a-z]*_resolution_channel.*//' | tr _ ' ')") || exit 1
+    HA_CAMERAS="$HA_CAMERAS${HA_CAMERAS:+,}{$(add "$(add "" name "$(json "$v")")" entity "$(json "$d")")}"
+  done
   list=$(pick "Plugs and lights the TV may switch" "$(of 'light|switch|fan|input_boolean')" several)
   for d in $list; do
     v=$(ask "  Name for $d" "$(echo "${d#*.}" | tr _ ' ')") || exit 1
@@ -515,11 +520,20 @@ nest() {
   C=$(add "$C" nest "{$n}")
 }
 
+# The app's video library gets a link wrong if its password has an @ in it.
+at_in_password() { # link
+  local authority=${1#*://}
+  authority=${authority%%/*}
+  case $authority in *@*@* | *%40*@*) return 0 ;; esac
+  return 1
+}
+
 create_config() { # path
   say "  Leave anything blank to skip it."
   C=""
   location
   local v name url hd calendars="" cameras="" camera
+  HA_CAMERAS=""
   wallpaper "$(dirname "$1")"
   say "
 Calendar widget
@@ -533,17 +547,6 @@ Calendar widget
     v=more
   done
   C=$(add "$C" calendars "[$calendars]")
-  while :; do
-    name=$(ask "Camera name (blank when done)") || exit 1
-    [ -n "$name" ] || break
-    url=$(ask "  Low quality RTSP link (for the tile)") || exit 1
-    hd=$(ask "  High quality link for full screen (optional)") || exit 1
-    [ -n "$url" ] || continue
-    camera=$(add "$(add "" name "$(json "$name")")" url "$(json "$url")")
-    [ -n "$hd" ] && camera=$(add "$camera" hd "$(json "$hd")")
-    cameras="$cameras${cameras:+,}{$camera}"
-  done
-  C=$(add "$C" cameras "[$cameras]")
   if [ -n "${HOMEASSISTANT:-}" ]; then
     home_assistant
   else
@@ -559,6 +562,24 @@ Heating (read-only without Home Assistant)
       3) nest ;;
     esac
   fi
+  cameras=$HA_CAMERAS
+  say "
+Cameras by RTSP link${HA_CAMERAS:+ (as well as those from Home Assistant)}"
+  while :; do
+    name=$(ask "Camera name (blank when done)") || exit 1
+    [ -n "$name" ] || break
+    url=$(ask "  Low quality RTSP link (for the tile)") || exit 1
+    hd=$(ask "  High quality link for full screen (optional)") || exit 1
+    [ -n "$url" ] || continue
+    if at_in_password "$url" || at_in_password "$hd"; then
+      say "  A camera link's user name or password can't contain @ (encoded or not). Change it in the camera's app, or add the camera from Home Assistant."
+      continue
+    fi
+    camera=$(add "$(add "" name "$(json "$name")")" url "$(json "$url")")
+    [ -n "$hd" ] && camera=$(add "$camera" hd "$(json "$hd")")
+    cameras="$cameras${cameras:+,}{$camera}"
+  done
+  C=$(add "$C" cameras "[$cameras]")
   save_config "$1"
   ok "Saved to $1. It holds private links and keys: don't share it."
 }
@@ -582,6 +603,7 @@ choose_home_assistant() {
   Vacuum, lights and plugs              yes          no
   Doorbell and motion pop-ups           yes          no
   Quicker, lighter camera thumbnails    yes          no
+  Cameras picked from a list, no links  yes          no
 
   With it: you need a Home Assistant server that the TV can reach, and a token for it.
   Without it: tado allows about 100 requests a day, so readings are less frequent;
@@ -605,28 +627,22 @@ choose_settings() {
   2. Answer the questions again here, which replaces them"
   else
     say "
-  1. Set them up from your phone once it's installed (recommended)
-  2. Answer questions here instead (needed for Google Nest, or tado without Home Assistant)"
+  1. Set up from your phone once it's installed: a short guide asks there (recommended)
+  2. Answer the questions here instead (needed for Google Nest, or tado without Home Assistant)"
   fi
   choice=$(ask "Which?" 1) || exit 1
   # Keeping what's on the TV: nothing to decide.
   if [ "$choice" != 2 ] && [ -n "$INSTALLED" ]; then return; fi
-  choose_home_assistant
   if [ "$choice" = 2 ]; then
+    choose_home_assistant
     if [ -e config.json ]; then yes_no "Overwrite the existing config.json?" n || die "Nothing changed."; fi
     create_config "$PWD/config.json"
     config=$PWD/config.json GENERATED=1
   else
-    if [ -n "$HOMEASSISTANT" ]; then
-      say "
-  Once it's installed, open Settings from phone and enter your Home Assistant address and token.
-  Make a user for the TV with Administrator off, and a token under Security > Long-lived access tokens."
-    else
-      say "  For tado or Google Nest, run this again and choose to answer questions here."
-    fi
-    # The phone page can't look a town up by name, so ask that here.
+    say "
+  Nothing else to answer about settings here: on the TV, choose Settings from phone and a short
+  guide asks for the rest."
     C=""
-    location
     SCRATCH=$(mktemp -d) || die "Couldn't make a temporary folder."
     config=$SCRATCH/config.json GENERATED=1
     save_config "$config"
@@ -799,7 +815,7 @@ finished() {
     *) how="a notice appears; choose Update in the Apps row" ;;
   esac
   printf '\n%s%s%s\n  %s%s Done.%s You shouldn\x27t need this computer again.\n\n' "$DIM" "$RULE" "$OFF" "$GREEN$BOLD" "$TICK" "$OFF" >&2
-  say "  $DOT Settings    Apps row > Settings from phone
+  say "  $DOT Settings    Apps row > Settings from phone (the first time, it guides you)
   $DOT Favourites  hold OK on any app
   $DOT Updates     $how"
   if [ "$(tv getprop ro.product.manufacturer)" = TCL ]; then

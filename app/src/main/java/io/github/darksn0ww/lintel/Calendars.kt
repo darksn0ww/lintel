@@ -42,7 +42,8 @@ object Calendars {
             runCatching {
                 val https = u.trim().replaceFirst(Regex("^webcals?://", RegexOption.IGNORE_CASE), "https://")
                 parse(get(https), palette[i % palette.size], from, to)
-            }.onSuccess { last[u] = it }.getOrElse {
+            }.onSuccess { last[u] = it; Diag.ok("Calendar ${i + 1}") }.getOrElse {
+                Diag.failed("Calendar ${i + 1}", it)
                 failed++
                 last[u].orEmpty()
             }

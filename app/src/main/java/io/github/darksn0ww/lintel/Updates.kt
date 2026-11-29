@@ -67,8 +67,9 @@ object Updates {
                 versionIn(address).also {
                     Log.i(TAG, "Asked for the latest release: HTTP $code, ${it ?: "no version in the answer"}")
                 }
-            }.onFailure { Log.w(TAG, "Couldn't ask for the latest release: $it") }.getOrNull()
+            }.onFailure { Log.w(TAG, "Couldn't ask for the latest release: $it"); Diag.failed("Update check", it) }.getOrNull()
             if (found != null) {
+                Diag.ok("Update check")
                 latest = found
                 runCatching { file.writeText("$found $installed") }
             }

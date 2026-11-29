@@ -26,7 +26,7 @@ private fun JSONObject.texts(key: String): List<String> =
 /** Just the server's name, so a saved link can be recognised without giving away what's secret in it. */
 fun hostOf(link: String): String = runCatching { URI(link.trim()).host }.getOrNull().orEmpty().ifEmpty { "saved link" }
 
-private val PLAIN = listOf("unsplashMix", "webArtwork", "nowPlaying", "twelveHourClock", "place", "location", "latitude", "longitude", "wallpaperMinutes", "updateCheck", "autoUpdate", "musicScreen", "musicScreenStatus")
+private val PLAIN = listOf("setupDone", "unsplashMix", "webArtwork", "nowPlaying", "twelveHourClock", "place", "location", "latitude", "longitude", "wallpaperMinutes", "updateCheck", "autoUpdate", "musicScreen", "musicScreenStatus")
 private val HA_PLAIN = listOf("climate", "temperature", "humidity", "name", "vacuum", "battery", "mapSelect", "dockMap")
 
 /**
@@ -43,6 +43,7 @@ fun forPage(config: JSONObject): JSONObject {
         "cameras",
         JSONArray(config.objects("cameras").mapIndexed { i, c ->
             JSONObject().put("from", i).put("name", c.optString("name")).put("host", hostOf(c.optString("url")))
+                .put("hasUrl", c.optString("url").isNotBlank())
                 .put("hasHd", c.optString("hd").isNotBlank()).put("entity", c.optString("entity"))
         }),
     )
@@ -100,9 +101,21 @@ fun applyEdit(current: JSONObject, edit: JSONObject): JSONObject {
             c.optString("hd").trim().takeIf { it.isNotEmpty() }?.let { camera.put("hd", link(it, "rtsp", "rtsps")) }
             // Not a secret, so it is shown on the page and clearing the box removes it.
             if (c.has("entity")) c.optString("entity").trim().let { if (it.isEmpty()) camera.remove("entity") else camera.put("entity", it) }
-            if (camera.optString("name").isEmpty() && camera.optString("url").isEmpty()) return@mapNotNull null
-            if (camera.optString("name").isEmpty() || camera.optString("url").isEmpty()) {
-                throw Refused("Each camera needs a name and a link")
+            val name = camera.optString("name")
+            val source = camera.optString("url").ifEmpty { camera.optString("entity") }
+            if (name.isEmpty() && source.isEmpty()) return@mapNotNull null
+            if (name.isEmpty() || source.isEmpty()) {
+                throw Refused("Each camera needs a name, and a link or a Home Assistant camera")
+            }
+            if (atInPassword(camera.optString("url")) && c.optString("url").isNotBlank() ||
+                atInPassword(camera.optString("hd")) && c.optString("hd").isNotBlank()
+            ) {
+                throw Refused("A camera link's user name or password can't contain @. Change it in the camera's app, or add the camera from Home Assistant")
+            }
+            val entity = camera.optString("entity")
+            // Only a changed one: an old saved value mustn't stop everything else being saved.
+            if (entity.isNotEmpty() && entity != kept?.optString("entity") && !entity.matches(Regex("camera\\.[a-z0-9_]+"))) {
+                throw Refused("A Home Assistant camera's ID starts with camera.")
             }
             camera
         }))
@@ -136,10 +149,23 @@ fun applyEdit(current: JSONObject, edit: JSONObject): JSONObject {
     }
 
     if (edit.has("alerts")) {
+        if (edit.objects("alerts").any { it.optString("motion").isNotBlank() && it.optString("entity").isBlank() }) {
+            throw Refused("A pop-up with motion needs the doorbell filled in too")
+        }
         out.put("alerts", JSONArray(edit.objects("alerts").filter { it.optString("entity").isNotBlank() && it.optString("camera").isNotBlank() }))
     }
     edit.optJSONObject("layout")?.let { out.put("layout", it) }
     return out
+}
+
+/** The towns in a reply from Open-Meteo's search, with only what the page needs. */
+fun placesFrom(reply: String): JSONArray {
+    val results = JSONObject(reply).optJSONArray("results") ?: return JSONArray()
+    return JSONArray((0 until results.length()).map { results.getJSONObject(it) }.map { r ->
+        JSONObject().put("name", r.getString("name"))
+            .put("region", listOf(r.optString("admin1"), r.optString("country")).filter { it.isNotEmpty() }.joinToString(", "))
+            .put("latitude", r.getDouble("latitude")).put("longitude", r.getDouble("longitude"))
+    })
 }
 
 // ---------- The server ----------
@@ -161,10 +187,12 @@ class SetupApp(
     private val read: () -> JSONObject,
     private val write: (JSONObject) -> Unit,
     private val entities: () -> JSONArray,
+    private val diagnostics: () -> String = { "" },
+    private val places: (String) -> JSONArray = { JSONArray() },
 ) {
-    @Volatile var wrongTokens = 0
+    @Volatile var saves = 0
         private set
-    @Volatile var saved = false
+    @Volatile var wrongTokens = 0
         private set
 
     fun handle(method: String, path: String, headers: Map<String, String>, body: ByteArray): Reply {
@@ -179,10 +207,16 @@ class SetupApp(
             when {
                 method == "GET" && path == "/config" -> json(forPage(read()))
                 method == "GET" && path == "/entities" -> json(entities())
+                method == "GET" && path == "/diagnostics" -> text(200, diagnostics())
+                method == "POST" && path == "/places" -> {
+                    // The page can't look a town up itself, so the TV does it.
+                    val town = JSONObject(body.decodeToString()).optString("q").trim().take(60)
+                    json(if (town.isEmpty()) JSONArray() else places(town))
+                }
                 method == "POST" && path == "/config" -> {
                     if (headers["content-type"]?.startsWith("application/json") != true) return text(415, "Not accepted")
                     write(applyEdit(read(), JSONObject(body.decodeToString())))
-                    saved = true
+                    saves++
                     json(JSONObject().put("saved", true))
                 }
                 else -> text(404, "Not found")
@@ -231,7 +265,7 @@ class SetupServer(address: InetAddress, private val app: (String) -> SetupApp) {
         }
     }
 
-    val saved get() = handler.saved
+    val saves get() = handler.saves
 
     fun close() = runCatching { socket.close() }.let {}
 

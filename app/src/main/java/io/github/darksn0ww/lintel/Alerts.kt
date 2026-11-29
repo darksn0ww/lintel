@@ -29,15 +29,20 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import kotlin.concurrent.thread
 
 /** Show [camera] (a name from `cameras`) when [entity] turns on, or, for an `event` entity, fires. */
-data class Alert(val entity: String, val camera: String, val name: String = "", val seconds: Int = 20)
+data class Alert(
+    val entity: String, val camera: String, val name: String = "", val seconds: Int = 20,
+    val motion: String = "", // a second sensor, for motion too; blank (the usual) for the doorbell only
+) {
+    /** What to watch: each sensor, and whether it is the motion one. */
+    val sensors: List<Pair<String, Boolean>>
+        get() = listOf(entity to false) + if (motion.isBlank() || motion == entity) emptyList() else listOf(motion to true)
+}
 
 /** True when [now] shows that something happened since [before]. Coming back online doesn't count. */
 fun alertFired(before: HaEntity?, now: HaEntity): Boolean {
@@ -168,7 +173,7 @@ class CameraPopup(private val service: AccessibilityService) {
             y = px(10)
         }
         runCatching { service.getSystemService(WindowManager::class.java).addView(box, params) }
-            .onFailure { Log.w(TAG, "Couldn't draw the pop-up: ${it.javaClass.simpleName}"); return }
+            .onFailure { Log.w(TAG, "Couldn't draw the pop-up: ${it.javaClass.simpleName}"); Diag.failed("Camera pop-up", it); return }
         view = box
         fun fit(width: Int, height: Int) {
             shape(width, height)
@@ -199,14 +204,30 @@ class CameraPopup(private val service: AccessibilityService) {
                 override fun onPlayerError(error: PlaybackException) {
                     // Some TVs can't decode a second video while something else plays.
                     Log.w(TAG, "Camera video failed: ${error.errorCodeName}")
+                    Diag.record("Camera pop-up", "failed: ${error.errorCodeName}")
                 }
             })
-            setMediaSource(RtspMediaSource.Factory().setForceUseRtpTcp(true).createMediaSource(MediaItem.fromUri(camera.streamUrl)))
             playWhenReady = true
-            prepare()
+            if (!camera.fromHomeAssistant && !camera.unplayable) {
+                setMediaSource(videoSource(camera.streamUrl))
+                prepare()
+            }
         }
+        if (camera.fromHomeAssistant) startFromHomeAssistant(home, camera, box)
         handler.postDelayed(hide, seconds * 1000L)
         if (home != null && camera.entity.isNotBlank()) refresh(home, camera.entity, box, still, ::fit)
+    }
+
+    /** Home Assistant has to be asked where the video is, which mustn't hold up the pop-up. */
+    private fun startFromHomeAssistant(home: HomeAssistant?, camera: Camera, shownIn: View) {
+        thread(name = "alert-stream", isDaemon = true) {
+            val link = videoLink(camera, fullSize = false, home)
+            handler.post {
+                if (view !== shownIn) return@post
+                if (link == null) Diag.record("Camera pop-up", "failed: no live video from Home Assistant")
+                else player?.run { setMediaSource(videoSource(link)); prepare() }
+            }
+        }
     }
 
     /** Keeps the still current for as long as this pop-up is up without video. */
@@ -280,16 +301,24 @@ class AlertWatcher(private val service: AccessibilityService, private val popup:
                     Thread.sleep(10_000)
                     continue
                 }
+                // Each sensor is read once, so that one used by two pop-ups is seen by both. Anything
+                // unexpected is dropped: this runs inside the Home button service.
+                val changed = config.alerts.flatMap { a -> a.sensors.map { it.first } }.distinct().associateWith { sensor ->
+                    val now = runCatching { ha.state(sensor) }.getOrNull()
+                    now != null && alertFired(last.put(sensor, now), now)
+                }
                 for (alert in config.alerts) {
-                    // Anything unexpected is dropped: this runs inside the Home button service.
-                    val now = runCatching { ha.state(alert.entity) }.getOrNull() ?: continue
-                    val fired = alertFired(last.put(alert.entity, now), now)
-                    val recently = SystemClock.elapsedRealtime() - (shownAt[alert.entity] ?: -60_000L) < 30_000
-                    if (!fired || recently) continue
-                    val camera = config.cameras.firstOrNull { it.name.equals(alert.camera, true) } ?: continue
-                    shownAt[alert.entity] = SystemClock.elapsedRealtime()
-                    val home = client
-                    main.post { popup.show(alert.name.ifBlank { camera.name }, camera, alert.seconds, home) }
+                    for ((sensor, isMotion) in alert.sensors) {
+                        val fired = changed[sensor] == true
+                        val recently = SystemClock.elapsedRealtime() - (shownAt[sensor] ?: -60_000L) < 30_000
+                        if (!fired || recently) continue
+                        val camera = config.cameras.firstOrNull { it.name.equals(alert.camera, true) } ?: continue
+                        shownAt[sensor] = SystemClock.elapsedRealtime()
+                        val home = client
+                        val title = if (isMotion) "Motion" else alert.name.ifBlank { camera.name }
+                        // Motion never takes the place of a pop-up already up, such as the doorbell's.
+                        main.post { if (!isMotion || !popup.showing) popup.show(title, camera, alert.seconds, home) }
+                    }
                 }
                 Thread.sleep(2_000)
             }

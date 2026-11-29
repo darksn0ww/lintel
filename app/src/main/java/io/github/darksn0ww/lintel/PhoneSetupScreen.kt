@@ -44,6 +44,7 @@ import java.io.File
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.net.URLEncoder
 
 private const val OPEN_FOR = 10 * 60_000L
 
@@ -78,7 +79,13 @@ private fun startServer(ctx: Context, address: InetAddress, token: String): Setu
         })
     }
     return SetupServer(address) { host ->
-        SetupApp(token, host, { ctx.assets.open("setup.html").use { it.readBytes() } }, ::read, ::write, ::entities)
+        SetupApp(
+            token, host, { ctx.assets.open("setup.html").use { it.readBytes() } }, ::read, ::write, ::entities,
+            diagnostics = { diagnosticReport(read(), aboutThisTv(ctx), recentExits(ctx)) },
+            places = { town ->
+                placesFrom(Net.get("https://geocoding-api.open-meteo.com/v1/search?count=5&name=" + URLEncoder.encode(town, "UTF-8")))
+            },
+        )
     }
 }
 
@@ -90,7 +97,7 @@ private fun qrCode(text: String): Bitmap {
     return Bitmap.createBitmap(pixels, bits.width, bits.height, Bitmap.Config.ARGB_8888)
 }
 
-/** Open only while this is showing: Back, Home, the screensaver or ten minutes closes it. */
+/** Open only while this is showing: Back, Home, the screensaver or ten minutes without a save closes it. */
 @Composable
 fun PhoneSetupScreen(onClose: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
@@ -120,9 +127,16 @@ fun PhoneSetupScreen(onClose: () -> Unit) {
     LaunchedEffect(Unit) {
         delay(80)
         runCatching { focus.requestFocus() }
-        val until = System.currentTimeMillis() + OPEN_FOR
+        var until = System.currentTimeMillis() + OPEN_FOR
+        var saves = 0
         while (System.currentTimeMillis() < until) {
-            saved = server.value?.saved == true
+            val now = server.value?.saves ?: 0
+            // Someone is still working through it: the setup guide saves at each step.
+            if (now != saves) {
+                saves = now
+                until = System.currentTimeMillis() + OPEN_FOR
+            }
+            saved = now > 0
             delay(1_000)
         }
         onClose()
@@ -145,7 +159,8 @@ fun PhoneSetupScreen(onClose: () -> Unit) {
             } else {
                 Txt("Scan the code with your phone's camera. Your phone needs to be on the same Wi-Fi.", 16.sp, lineHeight = 22.sp, shadow = false)
                 Txt(address?.substringBefore('#').orEmpty(), 14.sp, alpha = 0.6f, shadow = false)
-                if (saved) Txt("Saved ✓  Press Back to see the changes.", 18.sp, FontWeight.SemiBold, color = Color(0xFF30D158), shadow = false)
+                Txt("Something not working? Choose Report a problem at the bottom of the page.", 14.sp, alpha = 0.8f, lineHeight = 19.sp, shadow = false)
+                if (saved) Txt("Saved ✓  When you've finished on your phone, press Back.", 18.sp, FontWeight.SemiBold, color = Color(0xFF30D158), shadow = false)
                 Txt(
                     "The connection isn't encrypted, so only use it on a network you trust. It closes when you leave this screen.",
                     13.sp, alpha = 0.7f, lineHeight = 18.sp, shadow = false,

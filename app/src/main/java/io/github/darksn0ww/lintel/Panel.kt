@@ -3,6 +3,7 @@ package io.github.darksn0ww.lintel
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
 import android.graphics.Bitmap
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -110,7 +111,9 @@ private class PanelModel(
     val target: Double?, // the temperature just asked for, until the thermostat reports it
     val adjust: ((up: Boolean) -> Unit)?, // null while heating can't be changed from here
     val chooseRooms: (() -> Unit)?,
+    val emptyBin: () -> Unit,
 ) {
+    val emptying = state?.emptying
     fun on(d: HaDevice) = state?.devices?.firstOrNull { it.device == d }?.on
     val lightsOn = cfg.devices.count { on(it) == true && it.entity.startsWith("light.") }
     val vacuum = state?.vacuum?.state?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
@@ -187,6 +190,12 @@ fun SmartHomePanel(cfg: HaConfig, heating: HeatingState?, onHeatingChanged: () -
         start = { command { home.vacuum("start") } },
         pause = { command { home.vacuum("pause") } },
         dock = { command { home.vacuum("return_to_base") } },
+        emptyBin = {
+            val emptying = state?.emptying == true
+            // The dock can only empty a vacuum that is sitting in it.
+            if (!emptying && state?.vacuum?.state != "docked") failed = "Send the vacuum to its dock before emptying it"
+            else command { home.emptyBin(start = !emptying) }
+        },
         toggle = { d -> state?.devices?.firstOrNull { it.device == d }?.on?.let { on -> command { home.set(d, !on) } } },
         target = target,
         adjust = if (!adjustable) null else ({ up ->
@@ -317,9 +326,22 @@ private fun SidePanel(m: PanelModel, sizing: Modifier, onExpand: () -> Unit) {
                     MapTile(m.map, Color(0xFF1C1C1E), Modifier.weight(1f).fillMaxHeight())
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-                        RoundButton(Icons.Filled.PlayArrow, "Start cleaning", Modifier, 50.dp, Color(0xFF0A84FF), m.start)
-                        RoundButton(Icons.Filled.Pause, "Pause", Modifier, 50.dp, onClick = m.pause)
-                        RoundButton(Icons.Filled.Home, "Return to dock", Modifier, 50.dp, onClick = m.dock)
+                        // With a dock that empties, four buttons: two by two, as four don't fit in a column.
+                        val emptying = m.emptying
+                        val buttons: List<@Composable () -> Unit> = listOfNotNull(
+                            { RoundButton(Icons.Filled.PlayArrow, "Start cleaning", Modifier, 50.dp, Color(0xFF0A84FF), m.start) },
+                            { RoundButton(Icons.Filled.Pause, "Pause", Modifier, 50.dp, onClick = m.pause) },
+                            { RoundButton(Icons.Filled.Home, "Return to dock", Modifier, 50.dp, onClick = m.dock) },
+                            if (emptying == null) null else ({
+                                RoundButton(
+                                    Icons.Filled.Delete, if (emptying) "Stop emptying" else "Empty dustbin", Modifier, 50.dp,
+                                    if (emptying) Color(0xFF30A14E) else Color(0xFF48484A), m.emptyBin,
+                                )
+                            }),
+                        )
+                        buttons.chunked(if (emptying == null) 1 else 2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { row.forEach { it() } }
+                        }
                     }
                 }
             }
@@ -397,6 +419,9 @@ private fun FullHome(m: PanelModel, sizing: Modifier, onShrink: () -> Unit) {
                             PillButton("Start", Modifier.weight(1f), Color(0xFF0A64D6), m.start)
                             PillButton("Pause", Modifier.weight(1f), Color(0xFF3A3A3C), m.pause)
                             PillButton("Dock", Modifier.weight(1f), Color(0xFF3A3A3C), m.dock)
+                            m.emptying?.let {
+                                PillButton(if (it) "Stop" else "Empty", Modifier.weight(1f), Color(0xFF3A3A3C), m.emptyBin)
+                            }
                         }
                     }
                 }
@@ -507,7 +532,8 @@ private fun Dial(h: Heating, size: Dp, stroke: Dp, content: @Composable () -> Un
 @Composable
 private fun VacuumStatus(m: PanelModel) {
     val battery = m.state?.vacuum?.battery?.let { "$it%" }
-    val text = listOfNotNull(m.vacuum ?: "…", battery, m.state?.floor).joinToString(" · ")
+    val doing = if (m.emptying == true) "Emptying" else m.vacuum ?: "…"
+    val text = listOfNotNull(doing, battery, m.state?.floor).joinToString(" · ")
     Txt(text, 12.sp, FontWeight.Medium, color = Dim, maxLines = 1, shadow = false)
 }
 

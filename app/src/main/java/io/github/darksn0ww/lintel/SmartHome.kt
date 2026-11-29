@@ -20,7 +20,14 @@ data class PanelState(
     val floor: String? = null,
     val care: List<Pair<String, String>> = emptyList(), // name to what is left, e.g. "245 h"
     val selectedFloor: String? = null, // the map the vacuum has loaded, which room cleaning works on
+    val emptying: Boolean? = null, // whether the dock is emptying the dustbin; null if it can't
 )
+
+/**
+ * The switch that empties [vacuum]'s dustbin into its dock, as Home Assistant's Roborock
+ * integration names it. Only docks that can empty have one.
+ */
+fun emptySwitch(vacuum: String) = "switch.${vacuum.substringAfter('.')}_dock_dust_emptying"
 
 data class VacuumRoom(val id: Int, val name: String)
 
@@ -71,6 +78,7 @@ fun mapToShow(maps: List<HaEntity>, selected: String?, floors: List<String>, doc
 /** The smart home panel's reads and commands. It only ever touches entities listed in the config. */
 class SmartHome(private val cfg: HaConfig) {
     private val ha = HomeAssistant(cfg.url, cfg.token)
+    @Volatile private var cannotEmpty = false // asked once; most docks can't
 
     /** Blocking; never throws for network or Home Assistant errors. */
     fun read(): PanelState {
@@ -100,7 +108,11 @@ class SmartHome(private val cfg: HaConfig) {
                 val number = e.state.toDoubleOrNull()?.let { Math.round(it).toString() } ?: e.state
                 c.name to "$number ${e.attributes.optString("unit_of_measurement")}".trim()
             }
-            PanelState(vacuum, devices, problem, shown?.let { VacuumMap(it.id, it.state) }, floor, care, select?.state)
+            val bin = if (vacuum == null || cannotEmpty) null else ha.find(emptySwitch(cfg.vacuum)).also { cannotEmpty = it == null }
+            PanelState(
+                vacuum, devices, problem, shown?.let { VacuumMap(it.id, it.state) }, floor, care, select?.state,
+                emptying = bin?.takeIf { it.available }?.let { it.state == "on" },
+            )
         } catch (e: HaException) {
             PanelState(devices = cfg.devices.map { DeviceState(it, null) }, problem = e.message)
         }
@@ -118,6 +130,10 @@ class SmartHome(private val cfg: HaConfig) {
         require(action in setOf("start", "pause", "return_to_base"))
         return send("vacuum", action, cfg.vacuum)
     }
+
+    /** Starts or stops the dock emptying the dustbin. Returns what went wrong, if anything. */
+    fun emptyBin(start: Boolean): String? =
+        send("switch", if (start) "turn_on" else "turn_off", emptySwitch(cfg.vacuum))
 
     /** Blocking. The rooms that can be cleaned on [floor]; empty for vacuums that can't list any. */
     fun rooms(floor: String?): List<VacuumRoom> = try {
