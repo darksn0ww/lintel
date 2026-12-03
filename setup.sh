@@ -185,6 +185,7 @@ Fire TV IP address") || exit 1
       sleep 2
     done
     say "  Couldn't connect: $result"
+    adb_ disconnect "$SERIAL" >/dev/null 2>&1 # or the TV isn't asked to Allow again
     yes_no "  Try again?" || exit 1
   done
 }
@@ -196,6 +197,8 @@ connect() {
   2. Back in System, open Developer options and turn on "Wireless debugging"
      (some TVs call it "USB debugging" or "Network debugging").
   3. The TV and this computer must be on the same network.
+  4. Wake the TV first, off its screensaver. If the "Allow" box has already appeared
+     behind the screensaver, don't wake the TV with Home: that closes the box.
 TEXT
   local ip pair_port code result
   while :; do
@@ -206,7 +209,14 @@ TV IP address") || exit 1
       *) break ;;
     esac
   done
-  if yes_no "Does this computer still need pairing with the TV?"; then
+  say "
+  How should this computer connect?
+  1. With a pairing code: the first time, on Google TV or Android TV 13 or newer
+  2. Without one: already paired, or an older TV that just asks you to Allow"
+  local method default_port=5555
+  method=$(ask "Which?" 1) || exit 1
+  if [ "$method" != 2 ]; then
+    default_port= # Wireless debugging picks its own port
     say '  On the TV, choose "Pair device with pairing code". Keep that box open.'
     while :; do
       pair_port=$(ask_port "  Port shown in the pairing box") || exit 1
@@ -220,7 +230,7 @@ TV IP address") || exit 1
   Close the box. The Wireless debugging screen shows a DIFFERENT port for connecting."
   fi
   while :; do
-    pair_port=$(ask_port "Connection port" 5555) || exit 1
+    pair_port=$(ask_port "Connection port" "$default_port") || exit 1
     SERIAL=$ip:$pair_port
     result=$(adb_ connect "$SERIAL")
     local i state
@@ -231,7 +241,8 @@ TV IP address") || exit 1
       sleep 2
     done
     say "  Couldn't connect: $result"
-    yes_no "  Try another port?" || exit 1
+    adb_ disconnect "$SERIAL" >/dev/null 2>&1 # or the TV isn't asked to Allow again
+    yes_no "  Try again?" || exit 1
   done
 }
 

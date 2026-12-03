@@ -76,6 +76,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URI
 
 @Composable
 fun CameraTile(cam: Camera, feed: CameraFeed, modifier: Modifier, onClick: () -> Unit) {
@@ -166,7 +169,9 @@ fun videoLink(cam: Camera, fullSize: Boolean, home: HomeAssistant?): String? =
         runCatching { home!!.liveStream(cam.entity) }.getOrNull()
     }
 
-private fun mutedPlayer(ctx: Context) = ExoPlayer.Builder(ctx).build().apply {
+// A player's own thread can be stuck connecting to a camera that doesn't answer, and removing its
+// picture waits for that thread. Without a limit the whole screen froze for two seconds each time.
+private fun mutedPlayer(ctx: Context) = ExoPlayer.Builder(ctx).setDetachSurfaceTimeoutMs(150).setReleaseTimeoutMs(150).build().apply {
     volume = 0f
     // UniFi's Opus audio track breaks Media3's RTP Opus reader.
     trackSelectionParameters = trackSelectionParameters.buildUpon()
@@ -239,7 +244,28 @@ fun snapshotOf(home: HomeAssistant, entity: String): Bitmap? = runCatching {
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
 }.getOrNull()
 
+/** The machine and port behind a camera's own link; null for anything else (HLS loads on its own thread). */
+fun rtspAddress(link: String): Pair<String, Int>? {
+    if (!link.trim().startsWith("rtsp", ignoreCase = true)) return null
+    val uri = runCatching { URI(encodedLogin(link.trim())) }.getOrNull() ?: return null
+    val host = uri.host ?: return null
+    return host to (if (uri.port > 0) uri.port else 554)
+}
+
+/** Asked first, away from the player, so that a camera that is off never ties the player up. */
+private suspend fun answers(link: String): Boolean {
+    val (host, port) = rtspAddress(link) ?: return true
+    return withContext(Dispatchers.IO) {
+        runCatching { Socket().use { it.connect(InetSocketAddress(host, port), 2_000) } }.isSuccess
+    }
+}
+
 private suspend fun grabFrame(cam: Camera, feed: CameraFeed, area: String) {
+    if (!answers(cam.streamUrl)) {
+        Diag.record(area, "failed: no answer from the camera")
+        feed.shotAt = SystemClock.elapsedRealtime()
+        return
+    }
     val result = CompletableDeferred<Boolean>()
     val player = feed.player // renewed if the dashboard goes off screen part-way through
     val listener = object : Player.Listener {
@@ -313,6 +339,10 @@ fun LiveVideo(cam: Camera, ha: HaConfig?, still: ImageBitmap?, modifier: Modifie
             val link = withContext(Dispatchers.IO) { videoLink(cam, fullSize = true, home) }
             if (link == null) {
                 Diag.record("Full screen camera", "failed: no live video from Home Assistant")
+                delay(5_000)
+                attempt++
+            } else if (!answers(link)) {
+                Diag.record("Full screen camera", "failed: no answer from the camera")
                 delay(5_000)
                 attempt++
             } else {

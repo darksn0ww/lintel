@@ -119,3 +119,12 @@ class AlertSensorsTest {
         assertEquals(1, Alert("event.bell", "Front", motion = "event.bell").sensors.size)
     }
 }
+
+class RtspAddressTest {
+    @org.junit.Test
+    fun onlyACamerasOwnLinkIsKnockedOn() {
+        org.junit.Assert.assertEquals("camera.test" to 554, rtspAddress("rtsp://user:p@ss@camera.test/stream2"))
+        org.junit.Assert.assertEquals("camera.test" to 7447, rtspAddress("rtsp://camera.test:7447/abc"))
+        org.junit.Assert.assertNull(rtspAddress("http://ha.test:8123/api/hls/x.m3u8"))
+    }
+}

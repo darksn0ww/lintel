@@ -127,11 +127,14 @@ One command, run on a computer on the same network as the TV. Nothing needs inst
 
 **macOS or Linux** (Terminal):
 
-    curl -fsSL https://github.com/darksn0ww/lintel/releases/latest/download/setup.sh | bash
+    curl -fsSL https://tv.brwn.is/setup.sh | bash
 
 **Windows** (PowerShell):
 
-    irm https://github.com/darksn0ww/lintel/releases/latest/download/setup.ps1 | iex
+    irm https://tv.brwn.is/setup.ps1 | iex
+
+Those short links redirect to the latest release's `setup.sh` and `setup.ps1` on
+[GitHub](https://github.com/darksn0ww/lintel/releases/latest); you can download them from there instead.
 
 **You only need the computer once.** The script asks which device you have, walks you through
 turning debugging on, and asks for the TV's IP address (on Google TV, also the ports and pairing
@@ -746,7 +749,7 @@ rather than opening a public issue. Leave tokens, camera links and calendar link
   selecting a card opens the app, not the episode.
 - Some TVs can't play camera video over another app, so a pop-up there may show only a still picture
   or its title.
-- Untested: [Fire TV](#supported-devices), Google Nest, tado X, and the Windows setup script on a real PC.
+- Untested: [Fire TV](#supported-devices), Google Nest and tado X. The Windows setup script has been tested on Windows.
 
 ## Extras
 
