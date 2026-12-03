@@ -153,6 +153,7 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
                 Start-Sleep 2
             }
             Write-Host "  Couldn't connect: $result"
+            Adb disconnect $script:Serial | Out-Null # or the TV isn't asked to Allow again
             if (-not (YesNo '  Try again?')) { throw 'Not connected.' }
         }
     }
@@ -164,13 +165,18 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
   2. Back in System, open Developer options and turn on "Wireless debugging"
      (some TVs call it "USB debugging" or "Network debugging").
   3. The TV and this computer must be on the same network.
+  4. Wake the TV first, off its screensaver. If the "Allow" box has already appeared
+     behind the screensaver, don't wake the TV with Home: that closes the box.
 '@
         while ($true) {
             $ip = Ask "`nTV IP address"
             if ($ip -match '^[A-Za-z0-9.-]+$') { break }
             Write-Host "  That doesn't look like an IP address."
         }
-        if (YesNo 'Does this computer still need pairing with the TV?') {
+        Write-Host "`n  How should this computer connect?`n  1. With a pairing code: the first time, on Google TV or Android TV 13 or newer`n  2. Without one: already paired, or an older TV that just asks you to Allow"
+        $defaultPort = '5555'
+        if ((Ask 'Which?' '1') -ne '2') {
+            $defaultPort = '' # Wireless debugging picks its own port
             Write-Host '  On the TV, choose "Pair device with pairing code". Keep that box open.'
             while ($true) {
                 $port = Ask-Port '  Port shown in the pairing box'
@@ -183,7 +189,7 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
             Write-Host "`n  Close the box. The Wireless debugging screen shows a DIFFERENT port for connecting."
         }
         while ($true) {
-            $port = Ask-Port 'Connection port' '5555'
+            $port = Ask-Port 'Connection port' $defaultPort
             $script:Serial = "${ip}:$port"
             $result = Adb connect $script:Serial
             foreach ($i in 1..10) {
@@ -193,7 +199,8 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
                 Start-Sleep 2
             }
             Write-Host "  Couldn't connect: $result"
-            if (-not (YesNo '  Try another port?')) { throw 'Not connected.' }
+            Adb disconnect $script:Serial | Out-Null # or the TV isn't asked to Allow again
+            if (-not (YesNo '  Try again?')) { throw 'Not connected.' }
         }
     }
 
@@ -746,6 +753,10 @@ Fire TV support is experimental: nobody has tried it on a Fire TV yet.
         Show-Banner
         Select-Device
         $script:AdbPath = Find-Adb
+        # adb leaves a background server running, and Windows locks the folder it was started
+        # from: start it elsewhere, so the folder with your backups can be deleted afterwards.
+        Push-Location -LiteralPath $base
+        try { Adb start-server | Out-Null } finally { Pop-Location }
         if ($script:Fire) {
             Step 'Turn on ADB debugging on the Fire TV'
             Connect-FireTv

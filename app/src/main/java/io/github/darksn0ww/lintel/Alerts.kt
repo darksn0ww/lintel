@@ -186,7 +186,7 @@ class CameraPopup(private val service: AccessibilityService) {
         card.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(DecelerateInterpolator()).start()
         remaining.animate().scaleX(0f).setDuration(seconds * 1000L).setInterpolator(LinearInterpolator()).start()
 
-        player = ExoPlayer.Builder(service).build().apply {
+        player = ExoPlayer.Builder(service).setDetachSurfaceTimeoutMs(150).setReleaseTimeoutMs(150).build().apply {
             volume = 0f
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
