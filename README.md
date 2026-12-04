@@ -5,6 +5,8 @@
 A calm, ad-free home screen for Google TV (and, experimentally, [Amazon Fire TV](#supported-devices)),
 with your weather, calendar, cameras, smart home and music on it. Written in Kotlin with Compose for TV.
 
+**Website: [lintel.brwn.is/tv](https://lintel.brwn.is/tv/)**
+
 **[Quick setup](#quick-setup)** · [Features](#features) · [Supported devices](#supported-devices) ·
 [Settings](#settings) · [Smart home](#what-works-with-your-smart-home) · [Permissions](#permissions) ·
 [Security](#security) · [Bug reports](#bug-reports) · [Known limits](#known-limits)
@@ -127,11 +129,11 @@ One command, run on a computer on the same network as the TV. Nothing needs inst
 
 **macOS or Linux** (Terminal):
 
-    curl -fsSL https://tv.brwn.is/setup.sh | bash
+    curl -fsSL https://lintel.brwn.is/tv/setup.sh | bash
 
 **Windows** (PowerShell):
 
-    irm https://tv.brwn.is/setup.ps1 | iex
+    irm https://lintel.brwn.is/tv/setup.ps1 | iex
 
 Those short links redirect to the latest release's `setup.sh` and `setup.ps1` on
 [GitHub](https://github.com/darksn0ww/lintel/releases/latest); you can download them from there instead.
