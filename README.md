@@ -640,7 +640,7 @@ there is no report to make, so describe what you see instead.
 
 ## Security
 
-Lintel is written with AI (Claude). It has had AI code reviews and has automated tests, but **no
+Lintel was designed and built by Charlie, with help from AI (Claude). It has had AI code reviews and has automated tests, but **no
 independent human security audit**. The code is all here, so you don't have to take this list on
 trust.
 
